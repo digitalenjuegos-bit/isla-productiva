@@ -1,0 +1,103 @@
+/* Estilos de la base: pantalla de inicio del estudiante, acceso docente, panel y ranking.
+   Cada juego puede sobrescribirlos con su propia hoja (cambiando las variables). */
+:root {
+  --ev-azul: #1f4fd8; --ev-verde: #1d9a5b; --ev-amarillo: #f2b705; --ev-rojo: #d33a3a; --ev-gris: #6b7280;
+  --ev-fondo: #eef2fb; --ev-tarjeta: #ffffff; --ev-texto: #1b2540; --ev-suave: #5b6785; --ev-borde: #d7deee;
+  --ev-fuente: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+* { box-sizing: border-box; }
+body.ev-page { margin: 0; min-height: 100vh; background: var(--ev-fondo); color: var(--ev-texto); font: 15px/1.45 var(--ev-fuente); }
+[hidden] { display: none !important; }
+
+/* ── Botones y tarjetas ── */
+.ev-card { background: var(--ev-tarjeta); border: 1px solid var(--ev-borde); border-radius: 16px; padding: 22px; box-shadow: 0 8px 28px rgba(20, 40, 100, .12); }
+.ev-btn { border: 0; border-radius: 10px; padding: 11px 18px; font: 800 14px var(--ev-fuente); letter-spacing: .3px; color: #fff; cursor: pointer; background: var(--ev-azul); transition: transform .08s, filter .15s; }
+.ev-btn:hover:not(:disabled) { filter: brightness(1.08); } .ev-btn:active:not(:disabled) { transform: translateY(1px); }
+.ev-btn:disabled { opacity: .45; cursor: not-allowed; }
+.ev-btn.verde { background: var(--ev-verde); } .ev-btn.amarillo { background: var(--ev-amarillo); color: #2a2100; } .ev-btn.rojo { background: var(--ev-rojo); } .ev-btn.gris { background: var(--ev-gris); }
+.ev-btn.xs { padding: 7px 11px; font-size: 12px; border-radius: 8px; } .ev-btn.grande { width: 100%; padding: 15px; font-size: 18px; }
+.ev-link { border: 0; background: none; color: var(--ev-azul); text-decoration: underline; cursor: pointer; font: inherit; padding: 0; }
+.ev-row { display: flex; gap: 10px; flex-wrap: wrap; margin: 12px 0; }
+select, input[type=text], input[type=password], input[type=number], textarea { font: inherit; padding: 8px 10px; border: 1px solid var(--ev-borde); border-radius: 8px; background: #fff; color: inherit; }
+textarea { width: 100%; font-family: ui-monospace, Menlo, monospace; font-size: 13px; }
+
+/* ── Inicio del estudiante ── */
+.ev-start { width: min(460px, 94vw); margin: 6vh auto; display: flex; flex-direction: column; gap: 12px; }
+.ev-title { margin: 0; font-size: 30px; text-align: center; } .ev-sub { margin: -6px 0 6px; text-align: center; color: var(--ev-suave); font-weight: 700; }
+.ev-l { display: flex; flex-direction: column; gap: 4px; font-weight: 700; font-size: 13px; color: var(--ev-suave); }
+.ev-l select { font-size: 16px; padding: 10px; color: var(--ev-texto); }
+.ev-hint { margin: 0; text-align: center; color: var(--ev-suave); font-size: 13px; }
+.ev-msg { display: none; padding: 10px 12px; border-radius: 10px; font-size: 14px; } .ev-msg.show { display: block; }
+.ev-msg.err { background: #fde8e8; color: #8a1c1c; } .ev-msg.warn { background: #fff4d6; color: #6b4b00; }
+.ev-resume { background: #e8f3ff; border-radius: 10px; padding: 10px 12px; font-size: 14px; }
+.ev-test { margin: 0; background: var(--ev-amarillo); color: #2a2100; font-weight: 800; font-size: 12px; text-align: center; padding: 6px; border-radius: 8px; }
+
+/* ── Ventanas ── */
+.ev-overlay { position: fixed; inset: 0; z-index: 90; background: rgba(10, 20, 50, .55); display: flex; align-items: center; justify-content: center; padding: 16px; }
+.ev-overlay .ev-card { width: min(520px, 100%); max-height: 92vh; overflow: auto; position: relative; }
+.ev-overlay h2 { margin: 0 0 10px; }
+.ev-rules { padding-left: 20px; } .ev-rules li { margin: 6px 0; }
+.ev-check { display: flex; gap: 8px; align-items: center; font-weight: 700; }
+.ev-x { position: absolute; right: 10px; top: 8px; border: 0; background: none; font-size: 26px; cursor: pointer; color: var(--ev-suave); }
+.ev-tk { text-align: center; } .ev-tk form { display: flex; flex-direction: column; gap: 10px; } .ev-tkmenu { display: flex; flex-direction: column; gap: 10px; }
+.ev-err { margin: 0; min-height: 1em; color: var(--ev-rojo); font-weight: 700; font-size: 13px; }
+.ev-note { margin: 4px 0 0; font-size: 12px; color: var(--ev-suave); }
+/* Punto casi invisible del docente (esquina inferior derecha) */
+.ev-dot { position: fixed; right: calc(3px + env(safe-area-inset-right)); bottom: calc(3px + env(safe-area-inset-bottom)); z-index: 95; width: 12px; height: 12px; padding: 0; border: 0; border-radius: 50%; background: rgba(27, 37, 64, .13); cursor: default; }
+.ev-dot:hover { background: rgba(27, 37, 64, .3); }
+/* Sobre fondos oscuros, el juego puede usar: .ev-dot { background: rgba(255,255,255,.16) } */ .ev-dot:focus { outline: none; }
+#ev-toast { position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 30px); opacity: 0; background: #1b2540; color: #fff; padding: 10px 16px; border-radius: 10px; font-weight: 700; z-index: 99; transition: .25s; pointer-events: none; max-width: 92vw; }
+#ev-toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+/* ── Resultado final ── */
+.ev-final { width: min(640px, 94vw); margin: 5vh auto; text-align: center; }
+.ev-big { font-size: 56px; font-weight: 900; margin: 6px 0; } .ev-big small { font-size: 22px; color: var(--ev-suave); }
+.ev-save { padding: 10px; border-radius: 10px; font-weight: 700; } .ev-save.ok { background: #e3f6ea; color: #14532d; } .ev-save.pendiente, .ev-save.prueba { background: #fff4d6; color: #6b4b00; }
+.ev-review { text-align: left; margin: 14px 0; } .ev-review summary { cursor: pointer; font-weight: 800; }
+.ev-rq { border-left: 4px solid var(--ev-verde); padding: 6px 10px; margin: 8px 0; background: #f7f9fe; } .ev-rq.bad { border-color: var(--ev-rojo); }
+.ev-exp { color: var(--ev-suave); font-size: 13px; margin-top: 4px; }
+
+/* ── Panel docente ── */
+.ev-panel { width: min(1200px, 97vw); margin: 18px auto; }
+.ev-h { margin: 0; text-align: center; } .ev-center { text-align: center; } .ev-help { color: var(--ev-suave); font-size: 13px; }
+.ev-login { display: flex; flex-direction: column; gap: 10px; width: min(340px, 100%); margin: 20px auto; }
+.ev-tabs { display: flex; gap: 4px; border-bottom: 2px solid var(--ev-borde); margin: 12px 0; flex-wrap: wrap; }
+.ev-tab { border: 0; background: none; padding: 10px 14px; font: 800 13px var(--ev-fuente); color: var(--ev-suave); cursor: pointer; border-bottom: 3px solid transparent; margin-bottom: -2px; }
+.ev-tab.on { color: var(--ev-azul); border-color: var(--ev-azul); }
+.ev-bar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin: 10px 0; padding: 10px; background: #f6f8fd; border-radius: 10px; }
+.ev-bar label, .ev-inline label { display: inline-flex; gap: 6px; align-items: center; font-weight: 700; font-size: 13px; }
+.ev-inline { display: inline-flex; gap: 10px; flex-wrap: wrap; }
+.ev-saved, .ev-count { font-size: 12px; color: var(--ev-suave); }
+.ev-form { display: flex; gap: 12px; flex-wrap: wrap; } .ev-form label { display: flex; flex-direction: column; gap: 4px; font-weight: 700; font-size: 13px; min-width: 200px; }
+.ev-table { overflow-x: auto; } .ev-table table, .ev-period table, #nomReport table { border-collapse: collapse; width: 100%; font-size: 13px; }
+.ev-table th, .ev-table td, .ev-period td, #nomReport td { border-bottom: 1px solid var(--ev-borde); padding: 6px 8px; text-align: left; vertical-align: top; }
+.ev-table th { background: #f0f3fb; position: sticky; top: 0; }
+.ev-pill { padding: 2px 8px; border-radius: 999px; } .ev-pill.ok { background: #e3f6ea; } .ev-pill.mid { background: #fff4d6; } .ev-pill.low { background: #fde8e8; }
+.ev-del { border: 0; background: none; cursor: pointer; font-size: 16px; }
+.ev-avgs { display: flex; gap: 8px; flex-wrap: wrap; margin: 6px 0; } .ev-chip { background: #eef2fb; border-radius: 999px; padding: 4px 10px; font-size: 13px; }
+.ev-items { margin-top: 14px; } .ev-items summary { cursor: pointer; font-weight: 800; }
+.ev-good { color: #14532d; } .ev-bad { color: #8a1c1c; } .ev-warn { color: #6b4b00; }
+.ev-linkbox { width: min(520px, 100%); }
+.ev-period { border: 1px solid var(--ev-borde); border-radius: 10px; padding: 10px; margin: 8px 0; } .ev-period.on { border-color: var(--ev-verde); background: #f3fbf6; }
+.ev-badge { background: var(--ev-verde); color: #fff; font-size: 11px; font-weight: 800; padding: 2px 8px; border-radius: 999px; }
+.ev-now { font-weight: 700; }
+
+/* ── Ranking en vivo (proyector) ── */
+body.ev-live { background: #0d1b4a; color: #fff; }
+.lv-wrap { width: min(1300px, 96vw); margin: 0 auto; padding: 20px 0; }
+.lv-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
+.lv-brand { font-weight: 800; letter-spacing: 1px; color: #9fb4ff; } .lv-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #ff4d4d; animation: lvb 1s infinite alternate; }
+@keyframes lvb { to { opacity: .25; } }
+.lv-head h1 { margin: 4px 0 0; font-size: clamp(26px, 4vw, 46px); }
+.lv-tools { display: flex; gap: 8px; flex-wrap: wrap; }
+.ev-live .ev-login { color: var(--ev-texto); }
+.lv-warn { background: #ffd54a; color: #3b2a00; padding: 10px 14px; border-radius: 10px; font-weight: 700; } .lv-warn a { color: #3b2a00; }
+.lv-stats { display: flex; justify-content: space-between; color: #b8c6ff; margin: 14px 0 8px; font-weight: 700; } #lvUpdated.off { color: #ffb3b3; }
+.lv-row { display: grid; align-items: center; gap: 10px; padding: 12px 16px; font-size: clamp(16px, 2vw, 26px); }
+.lv-headrow { font-size: 13px; color: #9fb4ff; font-weight: 800; letter-spacing: 1px; }
+.lv-list { list-style: none; margin: 0; padding: 0; } .lv-list .lv-row { background: rgba(255, 255, 255, .07); border-radius: 12px; margin: 6px 0; font-weight: 700; }
+.lv-row.top1 { background: rgba(255, 215, 0, .22); } .lv-row.top2 { background: rgba(200, 210, 230, .2); } .lv-row.top3 { background: rgba(205, 127, 50, .22); }
+.lv-row.fresh { outline: 3px solid #7cf2a8; } .lv-row em { color: #7cf2a8; font-size: .6em; font-style: normal; }
+.lv-pos { font-size: 1.2em; } .lv-m { font-variant-numeric: tabular-nums; }
+.lv-empty, .lv-more { text-align: center; color: #b8c6ff; padding: 20px; }
+.ev-live select { color: var(--ev-texto); }

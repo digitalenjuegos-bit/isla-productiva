@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Panel docente</title>
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="base/base.css">
+</head>
+<body class="ev-page">
+<main class="ev-card ev-panel">
+  <h1 class="ev-h">PANEL DOCENTE</h1>
+  <p class="ev-help ev-center"><span id="pGame"></span> · <a href="./" target="_blank" rel="noopener">abrir el juego</a> · <button class="ev-link" id="btnLogout" hidden>cerrar sesión</button></p>
+
+  <form id="pLogin" class="ev-login" autocomplete="off">
+    <label for="pKey">Clave del docente</label>
+    <input type="password" id="pKey" placeholder="Clave">
+    <button class="ev-btn azul" type="submit">INGRESAR</button>
+    <p class="ev-err" id="pKeyErr"></p>
+  </form>
+
+  <div id="pBody" hidden>
+    <div class="ev-tabs" role="tablist">
+      <button class="ev-tab on" data-tab="notas">NOTAS</button>
+      <button class="ev-tab" data-tab="aiken">NUEVA ADA (AIKEN)</button>
+      <button class="ev-tab" data-tab="nominas">NÓMINAS</button>
+      <button class="ev-tab" data-tab="clave">CLAVE</button>
+    </div>
+
+    <section data-pane="notas">
+      <div class="ev-bar">
+        <label>Evaluación <select id="pExam"></select></label>
+        <button class="ev-btn azul xs" id="btnCopyExamLink">COPIAR ENLACE DE ESTA ADA</button>
+        <button class="ev-btn amarillo xs" id="btnTest">PROBAR COMO DOCENTE</button>
+        <button class="ev-btn verde xs" id="btnLive">RANKING EN VIVO</button>
+      </div>
+      <div class="ev-bar ev-active">
+        <span>Tema en juego: <b id="activeName">…</b></span>
+        <button class="ev-btn verde xs" id="btnSetActive">⭐ PONER COMO TEMA EN JUEGO</button>
+        <button class="ev-btn azul xs" id="btnCopyGameLink">COPIAR ENLACE GENERAL</button>
+        <label>Curso habilitado <select id="activeCourse"></select></label>
+      </div>
+      <div class="ev-bar ev-settings" id="pSettings">
+        <label>Ranking para estudiantes <select id="setRanking"><option value="visible">Visible (sin nota)</option><option value="off">Oculto</option></select></label>
+        <label>Estado <select id="setOpen"><option value="1">Abierta · acepta intentos</option><option value="0">Cerrada</option></select></label>
+        <label>Preguntas por estudiante <input type="number" id="setQuestions" min="1" step="1" placeholder="todas"></label>
+        <span id="setExtra" class="ev-inline"></span>
+        <span class="ev-saved" id="setSaved"></span>
+        <button class="ev-btn amarillo xs" id="btnEditBank">EDITAR PREGUNTAS</button>
+        <button class="ev-btn rojo xs" id="btnForget" title="Borra las notas y ajustes de esta ADA en este juego. El banco de preguntas se conserva (lo usan otros juegos).">QUITAR DE ESTE JUEGO</button>
+      </div>
+      <div class="ev-bar">
+        <select id="pFilter" aria-label="Filtrar por curso"><option value="">Todos los cursos</option></select>
+        <button class="ev-btn verde xs" id="btnXlsx">EXPORTAR EXCEL</button>
+        <button class="ev-btn azul xs" id="btnReload">ACTUALIZAR</button>
+        <span id="pCount" class="ev-count"></span>
+        <button class="ev-btn rojo xs" id="btnClear">BORRAR</button>
+        <button class="ev-btn rojo xs" id="btnClearEvery">BORRAR NOTAS DE TODAS LAS ADAS DE ESTE JUEGO</button>
+      </div>
+      <div class="ev-avgs" id="pAvgs"></div>
+      <div class="ev-table" id="pTable"></div>
+      <details class="ev-items"><summary>📊 ANÁLISIS POR PREGUNTA <span id="itemsCount"></span></summary>
+        <p class="ev-help">De la más difícil a la más fácil, con el curso elegido arriba. «Error más común» es la opción incorrecta que más eligieron.</p>
+        <div class="ev-table" id="pItems"></div></details>
+    </section>
+
+    <section data-pane="aiken" hidden>
+      <p class="ev-help">Sube el banco en <b>formato Aiken</b> (el de Moodle): enunciado, opciones <b>A.</b> a <b>D.</b>, línea <b>ANSWER:</b> y, si quieres, una línea <b>EXPLICACION:</b>. Los bancos se comparten con todos los juegos de Economía (y con el kart).</p>
+      <div class="ev-form">
+        <label>Tema (nombre de la ADA)<input type="text" id="aikTitle" maxlength="80" placeholder="Ej.: Microeconomía · Costos"></label>
+        <label>Curso<select id="aikLevel"><option>1BGU</option><option>2BGU</option><option>3BGU</option></select></label>
+        <label>Código del enlace<input type="text" id="aikCode" maxlength="48" placeholder="micro-costos"></label>
+      </div>
+      <p><input type="file" id="aikFile" accept=".txt,text/plain"> <span class="ev-help">o pega el texto aquí abajo</span></p>
+      <textarea id="aikText" rows="9" spellcheck="false"></textarea>
+      <div class="ev-row"><button class="ev-btn amarillo" id="btnAikCheck">REVISAR BANCO</button><button class="ev-btn verde" id="btnAikPublish" disabled>PUBLICAR</button></div>
+      <div id="aikReport"></div><div id="aikResult" hidden></div>
+    </section>
+
+    <section data-pane="nominas" hidden>
+      <p class="ev-now" id="nomNow">Cargando…</p>
+      <p class="ev-help">Las nóminas son <b>las mismas para todos los juegos</b>. Pega la lista desde Excel, Word, Idukay o un PDF, o sube un .xlsx, .csv o .txt. Solo se guardan apellidos y nombres.</p>
+      <div class="ev-form">
+        <label>Periodo lectivo<input type="text" id="nomPeriod" list="nomPeriodList" maxlength="40" placeholder="2026-2027"><datalist id="nomPeriodList"></datalist></label>
+        <label>Curso<select id="nomLevel"><option>1BGU</option><option>2BGU</option><option>3BGU</option></select></label>
+        <label>Paralelo<select id="nomPar"><option value="">Único</option><option>A</option><option>B</option><option>C</option><option>D</option><option>E</option><option>F</option></select></label>
+      </div>
+      <p><input type="file" id="nomFile" accept=".xlsx,.xls,.csv,.txt,text/plain"></p>
+      <textarea id="nomText" rows="8" spellcheck="false" placeholder="APELLIDOS, NOMBRES (una fila por estudiante)"></textarea>
+      <div class="ev-row"><button class="ev-btn amarillo" id="btnNomCheck">REVISAR LISTA</button><button class="ev-btn verde" id="btnNomSave" disabled>GUARDAR NÓMINA</button></div>
+      <div id="nomReport"></div>
+      <h3>Nóminas guardadas</h3><div id="nomList"></div>
+    </section>
+
+    <section data-pane="clave" hidden>
+      <p class="ev-help">La clave es <b>la misma para todos los juegos</b> (y el kart): si la cambias aquí, cambia en todos. Mínimo 6 caracteres.</p>
+      <div class="ev-form"><label>Clave nueva<input type="password" id="newKey1" autocomplete="new-password"></label><label>Repite la clave<input type="password" id="newKey2" autocomplete="new-password"></label></div>
+      <div class="ev-row"><button class="ev-btn azul" id="btnChangeKey">CAMBIAR CLAVE</button></div><p id="keyMsg"></p>
+    </section>
+  </div>
+</main>
+<script type="module" src="base/panel.js"></script>
+</body>
+</html>

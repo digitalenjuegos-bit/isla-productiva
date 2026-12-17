@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ranking en vivo</title>
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="base/base.css">
+</head>
+<body class="ev-page ev-live">
+<main class="lv-wrap">
+  <header class="lv-head">
+    <div><div class="lv-brand"><span id="lvGame"></span> · <span class="lv-dot"></span> EN VIVO</div><h1 id="lvTitle">Ranking</h1></div>
+    <div class="lv-tools" id="lvTools" hidden>
+      <select id="lvAda" aria-label="Evaluación"></select>
+      <select id="lvCourse" aria-label="Curso"><option value="">Todos los cursos</option></select>
+      <button class="ev-btn azul xs" id="lvFull">PANTALLA COMPLETA</button>
+    </div>
+  </header>
+  <form id="lvLogin" class="ev-card ev-login" hidden autocomplete="off">
+    <label for="lvKey">Clave del docente</label><input type="password" id="lvKey">
+    <p class="ev-err" id="lvErr"></p><button class="ev-btn azul" type="submit">VER RANKING</button>
+  </form>
+  <section id="lvBoard" hidden>
+    <p class="lv-warn" id="lvWarn" hidden></p>
+    <div class="lv-stats"><span id="lvCount"></span><span id="lvUpdated"></span></div>
+    <div class="lv-row lv-headrow" id="lvHead"></div>
+    <ol class="lv-list" id="lvList"></ol>
+    <p class="lv-empty" id="lvEmpty" hidden>Esperando a los primeros… el ranking se actualiza solo.</p>
+  </section>
+</main>
+<script type="module" src="base/ranking.js"></script>
+</body>
+</html>

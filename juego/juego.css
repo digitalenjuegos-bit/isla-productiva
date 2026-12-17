@@ -1,0 +1,58 @@
+/* Isla Productiva: estilo propio, colores planos y suaves (sin texturas pixeladas). */
+#juego { position: fixed; inset: 0; overflow: hidden; }
+#escena { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+
+.ip-top { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 10; display: flex; gap: 18px;
+  background: rgba(255, 255, 255, .88); border-radius: 999px; padding: 8px 18px; font-weight: 800; font-variant-numeric: tabular-nums; box-shadow: 0 4px 14px rgba(20, 40, 100, .15); }
+
+.ip-proy { position: absolute; top: 60px; left: 10px; z-index: 10; width: 210px; display: flex; flex-direction: column; gap: 6px; }
+.ip-p { background: rgba(255, 255, 255, .9); border-radius: 12px; padding: 8px 10px; font-size: 12px; border-left: 6px solid var(--c); }
+.ip-p b { font-size: 13px; } .ip-p.ok { background: rgba(227, 246, 234, .95); }
+.ip-p .ip-req { color: var(--ev-suave); margin-top: 2px; }
+
+.ip-bar { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 10; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; justify-content: center;
+  background: rgba(255, 255, 255, .92); border-radius: 16px; padding: 8px 12px; box-shadow: 0 4px 14px rgba(20, 40, 100, .15); max-width: 96vw; }
+.ip-bar.off { opacity: .55; pointer-events: none; }
+.ip-inv { display: flex; gap: 6px; }
+.ip-mat { display: flex; flex-direction: column; align-items: center; gap: 2px; border: 2px solid transparent; border-radius: 10px; padding: 5px 8px; background: #f3f5fb; cursor: pointer; font: 700 11px var(--ev-fuente); min-width: 58px; }
+.ip-mat i { width: 22px; height: 22px; border-radius: 5px; background: var(--c); box-shadow: inset -3px -3px 0 rgba(0, 0, 0, .15); }
+.ip-mat b { font-size: 14px; } .ip-mat.sel { border-color: var(--ev-azul); background: #e6edff; } .ip-mat.cero b { color: var(--ev-rojo); }
+.ip-modo { border: 0; border-radius: 10px; padding: 10px 12px; font: 800 13px var(--ev-fuente); background: #e6edff; color: var(--ev-azul); cursor: pointer; }
+.ip-modo.quitar { background: #fde8e8; color: var(--ev-rojo); }
+.ip-build { font-weight: 800; font-variant-numeric: tabular-nums; min-width: 70px; text-align: center; } .ip-build.low { color: var(--ev-rojo); }
+
+.ip-overlay { position: absolute; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; padding: 14px; background: rgba(10, 30, 60, .35); }
+.ip-card { background: #fff; border-radius: 18px; padding: 20px; width: min(640px, 100%); max-height: 92vh; overflow: auto; box-shadow: 0 12px 40px rgba(10, 30, 60, .3); }
+.ip-card h2 { margin: 0 0 10px; font-size: 15px; color: var(--ev-suave); letter-spacing: 1px; }
+.ip-q { font-size: 19px; font-weight: 700; margin: 0 0 14px; }
+.ip-ops { display: grid; gap: 8px; }
+.ip-op { text-align: left; border: 2px solid var(--ev-borde); border-radius: 12px; padding: 11px 12px; background: #fff; font: 600 15px var(--ev-fuente); cursor: pointer; color: var(--ev-texto); }
+.ip-op:hover:not(:disabled) { border-color: var(--ev-azul); } .ip-op:disabled { cursor: default; }
+.ip-op.ok { background: #e3f6ea; border-color: var(--ev-verde); } .ip-op.bad { background: #fde8e8; border-color: var(--ev-rojo); }
+.ip-fb { margin: 12px 0 0; font-weight: 700; } .ip-fb.ok { color: #14532d; } .ip-fb.bad { color: #8a1c1c; }
+.ip-exp { color: var(--ev-suave); font-size: 14px; margin: 6px 0 0; }
+.ip-lotes { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+.ip-lote { border: 2px solid var(--ev-borde); border-radius: 14px; padding: 14px; background: #f8faff; cursor: pointer; font: 700 15px var(--ev-fuente); color: var(--ev-texto); }
+.ip-lote:hover { border-color: var(--ev-verde); background: #f1fbf5; }
+.ip-lote small { display: block; color: var(--ev-suave); font-weight: 600; margin-top: 4px; }
+.ip-card .ev-row { justify-content: flex-end; }
+
+@media (max-width: 720px) {
+  .ip-proy { width: 150px; top: 54px; } .ip-p { font-size: 11px; padding: 6px 8px; }
+  .ip-top { gap: 10px; font-size: 13px; padding: 6px 12px; white-space: nowrap; }
+  .ip-mat { min-width: 48px; padding: 4px 6px; } .ip-lotes { grid-template-columns: 1fr; }
+}
+
+/* ── Primera persona ── */
+.ip-mira { position: absolute; left: 50%; top: 50%; width: 18px; height: 18px; margin: -9px 0 0 -9px; z-index: 9; pointer-events: none;
+  background: linear-gradient(#fff, #fff) center / 2px 18px no-repeat, linear-gradient(#fff, #fff) center / 18px 2px no-repeat; filter: drop-shadow(0 0 1px #000); }
+.ip-ayuda { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 20; display: flex; flex-direction: column; gap: 6px; align-items: center;
+  border: 0; border-radius: 16px; padding: 18px 22px; background: rgba(27, 37, 64, .82); color: #fff; font: 600 14px var(--ev-fuente); cursor: pointer; max-width: 92vw; }
+.ip-ayuda b { font-size: 20px; letter-spacing: 1px; }
+.ip-tactil { position: absolute; right: 16px; bottom: 210px; z-index: 12; }
+.ip-saltar { width: 64px; height: 64px; border-radius: 50%; border: 0; background: rgba(255, 255, 255, .75); font-size: 28px; font-weight: 900; color: var(--ev-texto); touch-action: none; }
+.ip-joy { position: fixed; z-index: 12; width: 110px; height: 110px; margin: -55px 0 0 -55px; border-radius: 50%; background: rgba(255, 255, 255, .25); border: 2px solid rgba(255, 255, 255, .7); pointer-events: none; }
+.ip-joyk { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; background: rgba(255, 255, 255, .85); }
+body.tactil .ip-proy { opacity: .9; }
+body:not(.tactil) .ip-modo { display: none; }
+html, body { overscroll-behavior: none; }

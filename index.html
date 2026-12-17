@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Isla Productiva</title>
+<link rel="stylesheet" href="base/base.css">
+<link rel="stylesheet" href="juego/juego.css">
+<script type="importmap">{"imports":{
+  "three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+</head>
+<body class="ev-page">
+<!-- La base dibuja aquí la pantalla de inicio (curso, nombre, reglas) -->
+<div id="inicio"></div>
+
+<main id="juego" hidden>
+  <canvas id="escena" aria-label="Isla en 3D"></canvas>
+  <header class="ip-top">
+    <span>Ronda <b id="ipRonda">1</b></span>
+    <span id="ipReloj">0:00.000</span>
+    <span>Valor <b id="ipValor">0</b></span>
+  </header>
+  <aside class="ip-proy" id="ipProy" aria-label="Proyectos"></aside>
+  <footer class="ip-bar" id="ipBar">
+    <div class="ip-inv" id="ipInv"></div>
+    <button class="ip-modo" id="ipModo" type="button">⛏ ROMPER</button>
+    <span class="ip-build" id="ipBuild"></span>
+    <button class="ev-btn verde" id="ipListo" type="button">LISTO ▸</button>
+  </footer>
+  <div class="ip-mira" aria-hidden="true"></div>
+  <button class="ip-ayuda" id="ipAyuda" type="button" hidden>
+    <b>HAZ CLIC PARA JUGAR</b>
+    <span>W A S D o flechas: caminar · Espacio: saltar · Ratón: mirar</span>
+    <span>Clic izquierdo: romper (troncos dan madera, rocas dan piedra) · Clic derecho: poner</span>
+    <span>1 a 4 o rueda: material · Enter: LISTO · Esc: soltar el ratón</span>
+  </button>
+  <div class="ip-tactil" id="ipTactil" hidden>
+    <button class="ip-saltar" id="ipSaltar" type="button">⤒</button>
+  </div>
+  <div class="ip-joy" id="ipJoy" hidden><div class="ip-joyk" id="ipJoyK"></div></div>
+  <div class="ip-overlay" id="ipCapa" hidden><div class="ip-card" id="ipCard"></div></div>
+</main>
+
+<div id="final"></div>
+<script type="module" src="juego/juego.js"></script>
+</body>
+</html>

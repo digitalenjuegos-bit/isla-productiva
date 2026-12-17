@@ -1,0 +1,264 @@
+/* ══════════════════════════════════════════════════════════════════════════
+   Lado del estudiante: todo lo que un juego necesita para evaluar, sin saber
+   nada de Firebase ni de nóminas.
+
+     import { iniciarEvaluacion } from './base/estudiante.js';
+     const sesion = await iniciarEvaluacion({ raiz: document.getElementById('inicio'),
+                                              alAbrirDocente: pausar, alCerrarDocente: reanudar });
+     // sesion.preguntas[i] = { pos, q, options[4] (ya barajadas), answerIdx, explanation }
+     const r = sesion.responder(i, opcionElegida);      // { ok, correctaIdx, explicacion }
+     sesion.guardarEstado({ … });                       // estado propio del juego, para reanudar
+     const fin = await sesion.terminar({ metricas: { timeMs: 83456 } });
+     sesion.mostrarResumen(elemento, fin);
+
+   Incluye: elección de curso y nombre, un solo intento por estudiante, reanudar
+   en el mismo equipo, reglas, guardado con reenvío automático si falla el
+   internet, modo prueba del docente (?prueba=1 con la clave) y el punto oculto
+   de la esquina con el acceso docente. El estudiante nunca ve nada del docente.
+   ══════════════════════════════════════════════════════════════════════════ */
+import { JUEGO, LS } from './config.js';
+import * as L from './logic.js';
+import * as Store from './store.js';
+import { resolveExam } from './exam.js';
+import { loadNomina } from './nomina.js';
+import { keyOk, sessionOk, sessionKey, setSessionKey } from './clave.js';
+
+const $ = id => document.getElementById(id);
+const esc = L.escapeHtml;
+const PARAMS = new URLSearchParams(location.search);
+const TEST_NAME = 'PROFESOR, PRUEBA';
+const PENDING = LS + 'pendientes';
+const ls = {
+  get(k, d) { try { return JSON.parse(localStorage.getItem(k) || 'null') ?? d; } catch (e) { return d; } },
+  set(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+};
+
+/* ══════════ Reenvío de notas pendientes (sin internet al terminar) ══════════ */
+let pendingTimer = 0, pendingBusy = false;
+function addPending(row) { const p = ls.get(PENDING, {}); p[row.exam_id + '|' + Store.studentKey(row)] = row; ls.set(PENDING, p); retry(); }
+function retry(ms) { clearTimeout(pendingTimer); pendingTimer = setTimeout(flushPending, ms || 30000); }
+export async function flushPending() {
+  if (pendingBusy) return 0;
+  const p = ls.get(PENDING, {}), keys = Object.keys(p); if (!keys.length) return 0;
+  pendingBusy = true; let sent = 0;
+  for (const k of keys) { try { await Store.saveResult(p[k]); delete p[k]; sent++; } catch (e) {} }
+  ls.set(PENDING, Object.keys(p).length ? p : null); pendingBusy = false;
+  if (sent) toast(sent === 1 ? '✔ Se envió al docente un resultado que había quedado pendiente.' : '✔ Se enviaron al docente ' + sent + ' resultados pendientes.');
+  if (Object.keys(p).length) retry();
+  return sent;
+}
+addEventListener('online', () => retry(1500));
+
+/* ══════════ Avisos ══════════ */
+export function toast(msg, ms) {
+  let t = $('ev-toast');
+  if (!t) { t = document.createElement('div'); t.id = 'ev-toast'; t.setAttribute('role', 'status'); document.body.appendChild(t); }
+  t.textContent = msg; t.classList.add('show'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('show'), ms || 3200);
+}
+
+/* ══════════ Acceso docente: punto casi transparente + clave ══════════ */
+let EXAM = null, hooks = {}, saveNow = () => {};
+function examParam(q) { if (EXAM && EXAM.code) q.set('ada', EXAM.code); if (PARAMS.get('db')) q.set('db', PARAMS.get('db')); return q; }
+export function instalarAccesoDocente() {
+  if ($('ev-dot')) return;
+  document.body.insertAdjacentHTML('beforeend',
+    '<button class="ev-dot" id="ev-dot" aria-label="·" tabindex="-1"></button>' +
+    '<div class="ev-overlay" id="ev-tkey" hidden role="dialog" aria-modal="true"><div class="ev-card ev-tk">' +
+    '<button class="ev-x" id="ev-tkClose" aria-label="Cerrar">×</button><h2>ACCESO DOCENTE</h2>' +
+    '<form id="ev-tkLogin" autocomplete="off"><input type="password" id="ev-tkKey" placeholder="Clave" aria-label="Clave">' +
+    '<p class="ev-err" id="ev-tkErr"></p><button class="ev-btn azul" type="submit">INGRESAR</button></form>' +
+    '<div id="ev-tkMenu" class="ev-tkmenu" hidden>' +
+    '<button class="ev-btn azul" id="ev-tkPanel">PANEL DOCENTE</button><button class="ev-btn amarillo" id="ev-tkTest">PROBAR COMO DOCENTE</button>' +
+    '<button class="ev-btn verde" id="ev-tkLive">RANKING EN VIVO</button><button class="ev-btn rojo" id="ev-tkExit">SALIR AL MENÚ</button>' +
+    '<p class="ev-note">El panel se abre en otra ventana. «Probar como docente» juega sin guardar nota ni gastar intentos.</p></div></div></div>');
+  const open = () => {
+    if (!$('ev-tkey').hidden) return;
+    hooks.alAbrirDocente && hooks.alAbrirDocente();
+    $('ev-tkey').hidden = false; $('ev-tkErr').textContent = ''; $('ev-tkKey').value = '';
+    $('ev-tkLogin').hidden = false; $('ev-tkMenu').hidden = true;
+    sessionOk().then(ok => ok ? menu() : setTimeout(() => $('ev-tkKey').focus(), 50));
+  };
+  const close = () => { $('ev-tkey').hidden = true; hooks.alCerrarDocente && hooks.alCerrarDocente(); };
+  const menu = () => { $('ev-tkLogin').hidden = true; $('ev-tkMenu').hidden = false; };
+  $('ev-dot').addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); open(); });
+  $('ev-tkClose').addEventListener('click', close);
+  $('ev-tkLogin').addEventListener('submit', async e => {
+    e.preventDefault(); const k = $('ev-tkKey').value.trim(); if (!k) return;
+    if (!(await keyOk(k))) { $('ev-tkErr').textContent = 'Clave incorrecta.'; $('ev-tkKey').select(); return; }
+    setSessionKey(k); menu();
+  });
+  $('ev-tkPanel').addEventListener('click', () => { const q = examParam(new URLSearchParams()); window.open('docente.html' + (q.toString() ? '?' + q : ''), 'eco-docente-' + JUEGO.id, 'width=1180,height=860'); });
+  $('ev-tkLive').addEventListener('click', () => { const q = examParam(new URLSearchParams()); window.open('ranking.html' + (q.toString() ? '?' + q : ''), 'eco-ranking-' + JUEGO.id); });
+  $('ev-tkTest').addEventListener('click', () => { const q = examParam(new URLSearchParams()); q.set('prueba', '1'); location.href = location.pathname + '?' + q; });
+  $('ev-tkExit').addEventListener('click', () => { try { saveNow(); } catch (e) {} location.reload(); });
+  document.addEventListener('keydown', e => {
+    if (e.altKey && e.shiftKey && (e.code === 'KeyD' || e.key === 'd' || e.key === 'D')) { e.preventDefault(); e.stopImmediatePropagation(); open(); return; }
+    if (!$('ev-tkey').hidden) { e.stopImmediatePropagation(); if (e.key === 'Escape') close(); }
+  }, true);
+}
+
+/* ══════════ Inicio: curso, nombre, intento y reglas ══════════ */
+export async function iniciarEvaluacion(opts = {}) {
+  hooks = opts;
+  instalarAccesoDocente();
+  const raiz = opts.raiz || document.body;
+  raiz.innerHTML = '<div class="ev-card ev-start"><h1 class="ev-title">' + esc(JUEGO.titulo) + '</h1><p class="ev-sub" id="ev-sub">' + esc(JUEGO.subtitulo) + '</p>' +
+    '<p class="ev-test" id="ev-test" hidden>MODO PRUEBA DEL DOCENTE · no se guarda nota ni se gasta ningún intento</p>' +
+    '<label class="ev-l" id="ev-courseWrap">Curso<select id="ev-course"></select></label>' +
+    '<label class="ev-l">Tu nombre<select id="ev-student"><option value="">Elige tu nombre</option></select></label>' +
+    '<div class="ev-resume" id="ev-resume" hidden></div>' +
+    '<button class="ev-btn verde grande" id="ev-start" disabled>COMENZAR</button>' +
+    '<p class="ev-hint" id="ev-hint">Cargando la evaluación…</p><div class="ev-msg" id="ev-msg"></div></div>';
+
+  const [ex, nom, test] = await Promise.all([resolveExam(), loadNomina(), PARAMS.get('prueba') === '1' ? sessionOk() : false]);
+  EXAM = ex;
+  const TEST = !!test;
+  const ROSTER = nom.roster;
+  flushPending(); retry(30000);
+  $('ev-sub').textContent = EXAM.subtitle || JUEGO.subtitulo;
+  document.title = JUEGO.titulo + (EXAM.title && EXAM.custom ? ' · ' + EXAM.title : '');
+  $('ev-test').hidden = !TEST;
+  const msg = (html, warn) => { $('ev-msg').innerHTML = html; $('ev-msg').className = 'ev-msg show ' + (warn ? 'warn' : 'err'); };
+  const block = text => { msg(esc(text)); $('ev-start').disabled = true; $('ev-start').dataset.closed = '1'; $('ev-hint').hidden = true; $('ev-courseWrap').hidden = true; $('ev-student').closest('label').hidden = true; };
+
+  /* Cursos: el del enlace (?curso=2BGU, 1BGU-B) o el habilitado en el panel; si no, los del nivel del tema */
+  const norm = x => String(x).toUpperCase().replace(/[^0-9A-Z]/g, '');
+  const rawCourse = PARAMS.get('curso');
+  const only = rawCourse ? (Object.keys(ROSTER).find(c => norm(c) === norm(rawCourse)) || rawCourse.toUpperCase()) : nom.activeCourse;
+  const courses = TEST ? ['DOCENTE'] : only ? (ROSTER[only] ? [only] : []) : Object.keys(ROSTER).filter(c => !EXAM.level || c.indexOf(EXAM.level) === 0);
+  const lists = TEST ? { DOCENTE: [TEST_NAME] } : ROSTER;
+  $('ev-course').innerHTML = (courses.length > 1 ? '<option value="">Todos</option>' : '') + courses.map(c => '<option>' + esc(c) + '</option>').join('');
+  const fill = () => {
+    const c = $('ev-course').value;
+    $('ev-student').innerHTML = '<option value="">Elige tu nombre</option>' + courses.filter(x => !c || x === c).map(x =>
+      '<optgroup label="' + esc(x) + '">' + (lists[x] || []).map(n => '<option>' + esc(n) + '</option>').join('') + '</optgroup>').join('');
+    if (TEST) $('ev-student').value = TEST_NAME;
+    onStudent();
+  };
+  const selectedCourse = () => { const op = $('ev-student').selectedOptions[0]; return op && op.parentNode.tagName === 'OPTGROUP' ? op.parentNode.label : $('ev-course').value; };
+
+  const progressKey = LS + (EXAM.lsKey || 'x');
+  const localAll = () => ls.get(progressKey, {});
+  const localRec = full => localAll()[L.normalizeName(full)] || null;
+  const setLocal = (full, rec) => { if (TEST) return; const a = localAll(); if (rec) a[L.normalizeName(full)] = rec; else delete a[L.normalizeName(full)]; ls.set(progressKey, a); };
+
+  function onStudent() {
+    if ($('ev-start').dataset.closed === '1') return;
+    const v = $('ev-student').value, r = v ? localRec(v) : null;
+    $('ev-resume').hidden = !(r && !r.completed && r.answered && r.answered.length);
+    if (!$('ev-resume').hidden) $('ev-resume').innerHTML = '<b>Tienes un intento a medias en este equipo:</b> continúas con ' + r.answered.length + ' de ' + EXAM.cuantas + ' preguntas respondidas.';
+    $('ev-start').disabled = !v; $('ev-hint').hidden = !!v; $('ev-msg').className = 'ev-msg';
+  }
+  $('ev-course').addEventListener('change', fill);
+  $('ev-student').addEventListener('change', onStudent);
+  $('ev-hint').textContent = 'Elige tu nombre para empezar';
+
+  if (EXAM.blocked) { block(EXAM.error || 'No hay evaluación disponible.'); return new Promise(() => {}); }
+  if (!courses.length) { block(only ? 'Tu docente habilitó el curso ' + only + ', pero no tiene nómina cargada. Avísale.' : 'Todavía no está cargada la lista de ' + (EXAM.level || 'tu curso') + (nom.period ? ' del periodo ' + nom.period : '') + '. Avísale a tu docente.'); return new Promise(() => {}); }
+  if (EXAM.settings.open === false && !TEST) { block('Esta evaluación está cerrada por el docente. Ya no acepta intentos.'); return new Promise(() => {}); }
+  $('ev-courseWrap').hidden = courses.length === 1;
+  if (courses.length === 1) $('ev-course').value = courses[0];
+  fill();
+
+  /* Un solo intento: manda el servidor (si el docente borró la nota, se puede volver a jugar) */
+  async function attempt(full, course) {
+    if (TEST) return { blocked: false };
+    const local = localRec(full), pn = L.parseName(full);
+    /* Resultado terminado sin internet y todavía en cola: cuenta como intento hecho */
+    const queued = ls.get(PENDING, {})[EXAM.examId + '|' + Store.studentKey({ course, student_lastname: pn.lastname, student_name: pn.name })];
+    if (queued) { retry(500); return { blocked: true, record: queued }; }
+    try {
+      const rows = await Store.listResults(EXAM.examId);
+      const found = rows.filter(L.isCompletedRow).find(r => L.recordMatches(r, L.normalizeName(full), course));
+      if (found) return { blocked: true, record: found };
+      if (local && local.completed) setLocal(full, null);
+      return { blocked: false };
+    } catch (e) {
+      if (local && local.completed) return { blocked: true, record: local };
+      return { blocked: false, offline: true };
+    }
+  }
+
+  return new Promise(resolve => {
+    $('ev-start').addEventListener('click', async () => {
+      const full = $('ev-student').value; if (!full) return;
+      const course = TEST ? 'PRUEBA' : selectedCourse();
+      $('ev-start').disabled = true; $('ev-start').textContent = 'VERIFICANDO…';
+      const res = await attempt(full, course);
+      $('ev-start').textContent = 'COMENZAR'; $('ev-start').disabled = false;
+      if (res.offline) msg('No se pudo verificar el servidor, pero puedes continuar. Tu resultado se enviará solo cuando vuelva el internet.', true);
+      if (res.blocked) {
+        const r = res.record, f = r.timestamp ? new Date(r.timestamp).toLocaleString('es-EC') : '';
+        msg('Ya completaste esta evaluación' + (f ? ' (registrada el ' + f + ')' : '') + '. Tu nota fue <b>' + Number(r.grade || 0).toFixed(1) + '</b> sobre 10, con ' + (r.score ?? '?') + ' de ' + (r.total || EXAM.cuantas) + ' aciertos. Solo se permite un intento.');
+        return;
+      }
+      if (!(await reglas())) return;
+      resolve(crearSesion(full, course));
+    });
+  });
+
+  function reglas() {
+    return new Promise(ok => {
+      const ov = document.createElement('div'); ov.className = 'ev-overlay';
+      ov.innerHTML = '<div class="ev-card"><h2>ANTES DE EMPEZAR</h2><ul class="ev-rules">' +
+        '<li>Responderás <b>' + EXAM.cuantas + '</b> preguntas. Tu nota es sobre 10: cada acierto vale ' + String(Math.round(1000 / EXAM.cuantas) / 100).replace('.', ',') + ' puntos.</li>' +
+        '<li>Tienes <b>un solo intento</b>. Si se cierra la página, en este mismo equipo continúas donde ibas.</li>' +
+        '<li>En el ranking gana quien acierta más; entre empates, ' + JUEGO.metricas.map(m => esc(m.etiqueta.toLowerCase())).join(' y luego ') + '. Tu nota no se muestra a tus compañeros.</li>' +
+        (opts.reglasExtra ? '<li>' + opts.reglasExtra + '</li>' : '') + '</ul>' +
+        '<label class="ev-check"><input type="checkbox" id="ev-ok"> Entendí las reglas</label>' +
+        '<div class="ev-row"><button class="ev-btn gris" id="ev-no">VOLVER</button><button class="ev-btn verde" id="ev-yes" disabled>¡A JUGAR!</button></div></div>';
+      document.body.appendChild(ov);
+      ov.querySelector('#ev-ok').addEventListener('change', e => { ov.querySelector('#ev-yes').disabled = !e.target.checked; });
+      ov.querySelector('#ev-no').addEventListener('click', () => { ov.remove(); ok(false); });
+      ov.querySelector('#ev-yes').addEventListener('click', () => { ov.remove(); ok(true); });
+    });
+  }
+
+  /* ══════════ Sesión de juego ══════════ */
+  function crearSesion(full, course) {
+    const p = L.parseName(full);
+    let rec = localRec(full);
+    if (!rec || rec.completed || !L.isValidPlan(rec.plan, EXAM.questions, EXAM.cuantas)) rec = { plan: L.buildPlan(EXAM.questions, EXAM.cuantas), answered: [], estado: null, startedAt: new Date().toISOString() };
+    const save = () => setLocal(full, Object.assign({}, rec, { completed: false }));
+    saveNow = save; save();
+    const preguntas = rec.plan.map((_, i) => L.questionView(EXAM.questions, rec.plan, i));
+    let done = null;
+    return {
+      examen: { titulo: EXAM.title, codigo: EXAM.code, nivel: EXAM.level }, ajustes: Object.assign({}, EXAM.settings),
+      estudiante: { completo: full, nombre: p.name, apellido: p.lastname, curso: course }, prueba: TEST,
+      preguntas, respondidas: rec.answered.slice(), estadoGuardado: rec.estado,
+      responder(pos, idx) {
+        const v = preguntas[pos]; if (!v) throw new Error('pregunta inexistente: ' + pos);
+        const prev = rec.answered.find(a => a.pos === pos);
+        const ok = idx === v.answerIdx;
+        if (!prev) { rec.answered.push({ pos, id: v.id, q: v.q, options: v.options, correctIdx: v.answerIdx, selectedIdx: idx, ok, subtopic: v.subtopic }); save(); }
+        return { ok: prev ? prev.ok : ok, correctaIdx: v.answerIdx, explicacion: v.explanation, yaRespondida: !!prev };
+      },
+      guardarEstado(estado) { rec.estado = estado; save(); },
+      async terminar({ metricas } = {}) {
+        if (done) return done;
+        const row = L.buildResultRow({ studentName: p.name, studentLastname: p.lastname, course, examId: EXAM.examId, answered: rec.answered, total: EXAM.cuantas, metricas,
+          extra: { game: JUEGO.id, periodo: nom.period || '', exam_title: EXAM.title, exam_code: EXAM.code } });
+        const out = { nota: row.grade, correctas: row.score, total: row.total, fila: row, respondidas: rec.answered.slice() };
+        const finish = () => setLocal(full, { completed: true, grade: row.grade, score: row.score, total: row.total, timestamp: row.timestamp });
+        if (TEST) { out.guardado = 'prueba'; out.mensaje = 'Modo prueba del docente: esta nota no se guarda y ningún estudiante pierde su intento.'; }
+        else {
+          try { await Store.saveResult(row); finish(); out.guardado = 'ok'; out.mensaje = '✔ Resultado guardado correctamente. ¡Buen trabajo!'; }
+          catch (e) { finish(); addPending(row); out.guardado = 'pendiente'; out.mensaje = 'Sin conexión con el servidor. Tu resultado quedó guardado en este equipo y se enviará solo apenas vuelva el internet (vuelve a abrir el juego en este mismo equipo).'; }
+        }
+        saveNow = () => {};
+        done = out; return out;
+      },
+      mostrarResumen(el, r) {
+        el.innerHTML = '<div class="ev-card ev-final"><h2>' + (r.nota >= 7 ? '¡MUY BIEN!' : 'TERMINASTE') + '</h2>' +
+          '<p class="ev-big">' + r.nota.toFixed(1) + ' <small>/ 10</small></p><p>' + r.correctas + ' de ' + r.total + ' aciertos</p>' +
+          '<p class="ev-save ' + esc(r.guardado) + '">' + esc(r.mensaje) + '</p>' +
+          '<details class="ev-review"><summary>VER REVISIÓN DE RESPUESTAS</summary>' + r.respondidas.slice().sort((a, b) => a.pos - b.pos).map((a, i) =>
+            '<div class="ev-rq ' + (a.ok ? 'ok' : 'bad') + '"><b>' + (i + 1) + '. ' + esc(a.q) + '</b><div>Tu respuesta: ' + esc(a.options[a.selectedIdx] ?? '—') + (a.ok ? ' ✔' : ' ✘') + '</div>' +
+            (a.ok ? '' : '<div>Correcta: ' + esc(a.options[a.correctIdx]) + '</div>') + (preguntas[a.pos] && preguntas[a.pos].explanation ? '<div class="ev-exp">' + L.renderExplanation(preguntas[a.pos].explanation) + '</div>' : '') + '</div>').join('') +
+          '</details><button class="ev-btn azul" id="ev-home">VOLVER AL INICIO</button></div>';
+        el.querySelector('#ev-home').addEventListener('click', () => { location.href = location.pathname + location.search.replace(/([?&])prueba=1&?/, '$1').replace(/[?&]$/, ''); });
+      }
+    };
+  }
+}

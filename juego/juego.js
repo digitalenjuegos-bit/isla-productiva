@@ -11,6 +11,9 @@
    ══════════════════════════════════════════════════════════════════════════ */
 import * as THREE from 'three';
 import { iniciarEvaluacion } from '../base/estudiante.js';
+import { JUEGO, LS } from '../base/config.js';
+import * as Store from '../base/store.js';
+import * as L from '../base/logic.js';
 import * as M from './mundo.js';
 import * as P from './perfil.js';
 import { crearConstructor, vitrina } from './avatar.js';
@@ -67,6 +70,30 @@ M.construirTodo(scene);
 function ajustarTamano() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
 addEventListener('resize', ajustarTamano); ajustarTamano();
 
+/* ══════════ Ajustes del jugador (en este equipo) y calidad gráfica ══════════ */
+const AJ = Object.assign({ sens: 1, fov: 70, calidad: 'auto', atras: false }, (() => { try { return JSON.parse(localStorage.getItem(LS + 'ajustes') || '{}'); } catch (e) { return {}; } })());
+const guardarAjustes = () => { try { localStorage.setItem(LS + 'ajustes', JSON.stringify(AJ)); } catch (e) {} };
+const NIVELES_CAL = { baja: { px: 0.7, cerca: 16, lejos: 38 }, media: { px: 1, cerca: 22, lejos: 50 }, alta: { px: Math.min(window.devicePixelRatio || 1, 1.25), cerca: 26, lejos: 60 } };
+let calidadAuto = TACTIL ? 'media' : 'alta', enJuego = false;
+function aplicarCalidad() {
+  const c = NIVELES_CAL[AJ.calidad === 'auto' ? calidadAuto : AJ.calidad];
+  renderer.setPixelRatio(c.px); ajustarTamano();
+  if (enJuego) { scene.fog.near = c.cerca; scene.fog.far = c.lejos; camera.far = c.lejos + 8; }
+  camera.fov = AJ.fov; camera.updateProjectionMatrix();
+}
+/* Calidad automática: si el equipo no llega a ~28 cuadros por segundo, baja un nivel (nunca sube sola) */
+const medidor = { t0: 0, cuadros: 0 };
+function medirRendimiento(now) {
+  if (AJ.calidad !== 'auto' || calidadAuto === 'baja' || !enJuego || document.hidden || pausado || !$('ipCapa').hidden) { medidor.t0 = 0; return; }
+  if (!medidor.t0) { medidor.t0 = now; medidor.cuadros = 0; return; }   /* primera ventana: empieza ahora, no al cargar la página */
+  medidor.cuadros++;
+  if (now - medidor.t0 > 2500) {
+    const fps = medidor.cuadros * 1000 / (now - medidor.t0);
+    if (fps < 28) { calidadAuto = calidadAuto === 'alta' ? 'media' : 'baja'; aplicarCalidad(); }
+    medidor.t0 = now; medidor.cuadros = 0;
+  }
+}
+
 /* ══════════ Portada: la isla gira despacio detrás del menú ══════════ */
 document.body.classList.add('en-portada');
 $('juego').hidden = false;
@@ -90,7 +117,7 @@ const sesion = await iniciarEvaluacion({
 });
 $('portada').hidden = true; $('ipComoCapa').hidden = true;
 document.body.classList.remove('en-portada');
-scene.fog.near = 26; scene.fog.far = 60;
+enJuego = true; aplicarCalidad();
 camera.rotation.order = 'YXZ';
 
 const SEG = Number(sesion.ajustes.segundosConstruccion) || 30;
@@ -243,8 +270,10 @@ function romper() {
   const h = mira(); if (!h || h.y === 0) return;
   const t = M.get(h.x, h.y, h.z), k = h.x + ',' + h.y + ',' + h.z, color = (M.COL[t] || [0x999999, 0x999999])[1];
   sonar.romper(t === M.B.ROCA || t === M.B.PIEDRA || t === M.B.LADRILLO || t === M.B.VIDRIO);
+  const paso = { tipo: 'romper', x: h.x, y: h.y, z: h.z, t, puesto: st.bloques[k] || null, gano: null };
   if (st.bloques[k]) { st.inv[st.bloques[k]]++; delete st.bloques[k]; }
-  else { st.quitados.push(k); const m = RECOLECTA[t]; if (m) { st.inv[m]++; avisar('+1 ' + MATS[m].nombre.toLowerCase()); sonar.recolectar(); } }
+  else { st.quitados.push(k); const m = RECOLECTA[t]; if (m) { st.inv[m]++; paso.gano = m; avisar('+1 ' + MATS[m].nombre.toLowerCase()); sonar.recolectar(); } }
+  recordar(paso);
   M.set(h.x, h.y, h.z, M.B.AIRE); M.actualizarEn(scene, h.x, h.z);
   fantasma(h.x, h.y, h.z, color); particulas(h.x + 0.5, h.y + 0.5, h.z + 0.5, color, 12);
   actualizarHud(); guardar();
@@ -254,32 +283,73 @@ function poner() {
   const [x, y, z] = h.prev;
   if (!M.dentro(x, y, z) || dentroJugador(x, y, z)) return;
   if ((st.inv[matSel] || 0) <= 0) { sonar.nada(); avisar('No te queda ' + MATS[matSel].nombre.toLowerCase() + '. Rompe troncos o rocas, o elige otro material.'); return; }
-  st.inv[matSel]--; st.bloques[x + ',' + y + ',' + z] = matSel;
+  st.inv[matSel]--; st.bloques[x + ',' + y + ',' + z] = matSel; recordar({ tipo: 'poner', x, y, z, m: matSel });
   M.set(x, y, z, MATS[matSel].bloque); M.actualizarEn(scene, x, z); sonar.poner();
+  if (st.fase === 'construir') avisoCosto(matSel, x, z);
   particulas(x + 0.5, y + 0.05, z + 0.5, MATS[matSel].color, 6, { rapidez: 1.6, vida: 0.4, arriba: 1 });
   actualizarHud(); revisarProyectos(); guardar();
 }
-const jugando = () => st.fase === 'construir' && !pausado;
+/* ══════════ Deshacer (últimas 30 acciones de esta partida) ══════════ */
+const hist = [];
+function recordar(p) { hist.push(p); if (hist.length > 30) hist.shift(); }
+function deshacer() {
+  const p = hist.pop(); if (!p) { avisar('No hay nada que deshacer.'); return; }
+  const k = p.x + ',' + p.y + ',' + p.z;
+  if (p.tipo === 'poner') {
+    if (st.bloques[k] !== p.m) { actualizarHud(); return; }
+    delete st.bloques[k]; st.inv[p.m]++; M.set(p.x, p.y, p.z, M.B.AIRE);
+  } else {
+    if (M.get(p.x, p.y, p.z) !== M.B.AIRE || dentroJugador(p.x, p.y, p.z)) { hist.push(p); avisar('Muévete un poco: estás donde iba el bloque.'); return; }
+    if (p.puesto) { if (!st.inv[p.puesto]) { avisar('Ya usaste ese material; no se puede deshacer.'); return; } st.inv[p.puesto]--; st.bloques[k] = p.puesto; }
+    else {
+      if (p.gano) { if (!st.inv[p.gano]) { avisar('Ya usaste esa ' + MATS[p.gano].nombre.toLowerCase() + '; no se puede deshacer.'); return; } st.inv[p.gano]--; }
+      const i = st.quitados.lastIndexOf(k); if (i >= 0) st.quitados.splice(i, 1);
+    }
+    M.set(p.x, p.y, p.z, p.t);
+  }
+  M.actualizarEn(scene, p.x, p.z); sonar.poner(); actualizarHud(); guardar();
+}
+/* Aviso de costo de oportunidad al usar un bien escaso */
+const art = n => (n === 'Escuela' || n === 'Granja') ? 'la ' : 'el ';
+function avisoCosto(m, x, z) {
+  if (m !== 'ladrillo' && m !== 'vidrio') return;
+  const nombre = MATS[m].nombre.toLowerCase(), ev = evaluar();
+  const aqui = PROYECTOS.find(p => x >= p.x0 && x < p.x0 + 4 && z >= p.z0 && z < p.z0 + 4);
+  if (!aqui) { avisar('Fuera de los proyectos: este ' + nombre + ' no suma valor.'); return; }
+  if (!aqui.req[m]) { avisar(art(aqui.nombre).replace(/^./, c => c.toUpperCase()) + aqui.nombre + ' no usa ' + nombre + ': este bloque no suma.'); return; }
+  const otro = ev.estado.find(e => e.p !== aqui && e.p.req[m] && !e.ok);
+  if (otro) avisar('Costo de oportunidad: este ' + nombre + ' ya no podrá ir ' + (art(otro.p.nombre) === 'la ' ? 'a la ' : 'al ') + otro.p.nombre + '.');
+}
+const enIsla = () => st.fase === 'construir' || st.fase === 'libre';
+const jugando = () => enIsla() && !pausado;
 
 /* Computador: clic para capturar el ratón; izq. rompe, der. pone; WASD, espacio, 1–4, Enter = LISTO */
 canvas.addEventListener('mousedown', e => {
   if (TACTIL || !jugando()) return;
   if (document.pointerLockElement !== canvas) { canvas.requestPointerLock(); return; }
   if (e.button === 0) romper(); else if (e.button === 2) poner();
+  mantener = { accion: e.button === 0 ? romper : e.button === 2 ? poner : null, desde: performance.now(), ultimo: performance.now() };
 });
+addEventListener('mouseup', () => { mantener = null; });
+let mantener = null;   /* botón presionado: repite la acción (poner o romper en línea) */
+function repetirMantenido(now) {
+  if (mantener && mantener.accion && jugando() && now - mantener.desde > 320 && now - mantener.ultimo > 170) { mantener.ultimo = now; mantener.accion(); }
+  toques.forEach(t => { if (!t.izq && jugando() && Math.hypot(t.x - t.x0, t.y - t.y0) < 10 && now - t.t > 380 && now - (t.rep || 0) > 200) { t.rep = now; (modo === 'romper' ? romper : poner)(); } });
+}
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 document.addEventListener('mousemove', e => {
   /* Mirar con el ratón capturado, o arrastrando con el botón presionado si el navegador no lo captura */
   if (!jugando() || TACTIL) return;
   if (document.pointerLockElement !== canvas && !(e.buttons && e.target === canvas)) return;
-  yaw -= e.movementX * 0.0026; pitch = Math.max(-1.5, Math.min(1.5, pitch - e.movementY * 0.0026));
+  const k = 0.0026 * AJ.sens; yaw -= e.movementX * k; pitch = Math.max(-1.5, Math.min(1.5, pitch - e.movementY * k));
 });
-document.addEventListener('pointerlockchange', () => { $('ipAyuda').hidden = !!document.pointerLockElement || TACTIL || st.fase !== 'construir'; });
+document.addEventListener('pointerlockchange', () => { $('ipAyuda').hidden = !!document.pointerLockElement || TACTIL || !enIsla(); });
 addEventListener('keydown', e => {
   if (!$('ipCapa').hidden || e.altKey || pausado || /^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(e.target.tagName)) return;
   if (/^Digit[1-4]$/.test(e.code)) { matSel = ORDEN[+e.code.slice(5) - 1]; actualizarHud(); return; }
   if (e.code === 'Enter' && st.fase === 'construir') { st.buildLeft = 0; return; }
-  if (e.code === 'KeyV' && st.fase === 'construir') { cambiarVista(); return; }
+  if (e.code === 'KeyV' && enIsla()) { cambiarVista(); return; }
+  if ((e.code === 'KeyZ' || e.code === 'Backspace') && jugando()) { deshacer(); e.preventDefault(); return; }
   if (e.code === 'KeyM') { $('ipMudo').click(); return; }
   teclas.add(e.code); if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
 });
@@ -300,13 +370,13 @@ canvas.addEventListener('pointerdown', e => {
 canvas.addEventListener('pointermove', e => {
   const t = toques.get(e.pointerId); if (!t) return;
   if (t.izq) { const dx = e.clientX - t.x0, dy = e.clientY - t.y0, l = Math.max(45, Math.hypot(dx, dy)); joy.x = dx / l; joy.y = dy / l; $('ipJoyK').style.transform = 'translate(' + joy.x * 34 + 'px,' + joy.y * 34 + 'px)'; }
-  else { yaw -= (e.clientX - t.x) * 0.006; pitch = Math.max(-1.5, Math.min(1.5, pitch - (e.clientY - t.y) * 0.006)); }
+  else { const k = 0.006 * AJ.sens; yaw -= (e.clientX - t.x) * k; pitch = Math.max(-1.5, Math.min(1.5, pitch - (e.clientY - t.y) * k)); }
   t.x = e.clientX; t.y = e.clientY;
 });
 const finToque = e => {
   const t = toques.get(e.pointerId); if (!t) return; toques.delete(e.pointerId);
   if (t.izq) { joy.x = joy.y = 0; $('ipJoy').hidden = true; $('ipJoyK').style.transform = ''; return; }
-  if (Math.hypot(e.clientX - t.x0, e.clientY - t.y0) < 10 && performance.now() - t.t < 400 && jugando()) (modo === 'romper' ? romper : poner)();
+  if (!t.rep && Math.hypot(e.clientX - t.x0, e.clientY - t.y0) < 10 && performance.now() - t.t < 400 && jugando()) (modo === 'romper' ? romper : poner)();
 };
 canvas.addEventListener('pointerup', finToque); canvas.addEventListener('pointercancel', finToque);
 $('ipSaltar').addEventListener('pointerdown', e => { e.preventDefault(); saltoTactil = true; });
@@ -339,7 +409,7 @@ function actualizarHud() {
   const ev = evaluar();
   $('ipValor').textContent = ev.valor;
   $('ipNivel').textContent = P.nivelDe(perfil.xp).n;
-  $('ipRonda').textContent = Math.min(respondidas.size + (st.fase === 'pregunta' ? 1 : 0), sesion.preguntas.length) + ' / ' + sesion.preguntas.length;
+  $('ipRonda').textContent = st.fase === 'libre' ? 'LIBRE' : Math.min(respondidas.size + (st.fase === 'pregunta' ? 1 : 0), sesion.preguntas.length) + ' / ' + sesion.preguntas.length;
   const proy = $('ipProy'); proy.textContent = '';
   ev.estado.forEach(({ p, cnt, ok }) => {
     const d = el('div', 'ip-p' + (ok ? ' ok' : '')); d.style.setProperty('--c', hex(p.color));
@@ -357,9 +427,10 @@ function actualizarHud() {
     b.addEventListener('click', () => { matSel = m; if (TACTIL && modo === 'romper') cambiarModo(); actualizarHud(); });
     inv.append(b);
   });
-  $('ipBar').classList.toggle('off', st.fase !== 'construir');
-  $('ipAyuda').hidden = TACTIL || st.fase !== 'construir' || !!document.pointerLockElement;
-  $('ipTactil').hidden = !TACTIL || st.fase !== 'construir';
+  $('ipBar').classList.toggle('off', !enIsla());
+  $('ipAyuda').hidden = TACTIL || !enIsla() || !!document.pointerLockElement;
+  $('ipTactil').hidden = !TACTIL || !enIsla();
+  $('ipDeshacer').disabled = !hist.length;
 }
 function avisar(t) { let a = $('ev-toast'); if (!a) { a = el('div'); a.id = 'ev-toast'; document.body.append(a); } a.textContent = t; a.classList.add('show'); clearTimeout(avisar.h); avisar.h = setTimeout(() => a.classList.remove('show'), 1500); }
 
@@ -388,8 +459,9 @@ function responder(p, i, botones) {
 }
 function mostrarLote() {
   st.fase = 'lote';
-  const tomar = lote => {
-    Object.entries(lote).forEach(([m, n]) => { st.inv[m] = (st.inv[m] || 0) + n; });
+  const tomar = (lote, dejo) => {
+    Object.entries(lote).forEach(([m, n]) => { st.inv[m] = (st.inv[m] || 0) + n; st.recibido = st.recibido || {}; st.recibido[m] = (st.recibido[m] || 0) + n; });
+    (st.decisiones = st.decisiones || []).push({ ronda: respondidas.size, tomo: textoLote(lote), dejo: dejo ? textoLote(dejo) : null });
     sonar.lote(); empezarConstruir();
     if (!TACTIL) canvas.requestPointerLock?.();   /* el clic en el lote ya captura el ratón */
   };
@@ -399,7 +471,7 @@ function mostrarLote() {
     [a, b].forEach((l, n) => {
       const otro = n ? a : b, btn = el('button', 'ip-lote', 'LOTE ' + 'AB'[n] + ': ' + textoLote(l)); btn.type = 'button';
       btn.append(el('small', null, 'Costo de oportunidad: renuncias a ' + textoLote(otro)));
-      btn.addEventListener('click', () => tomar(l)); lotes.append(btn);
+      btn.addEventListener('click', () => tomar(l, otro)); lotes.append(btn);
     });
     abrir(el('h2', null, 'ELIGE UN LOTE'), el('p', 'ip-q', 'Solo puedes llevarte uno. ¿Cuál te acerca más a tus proyectos?'), lotes);
   } else {
@@ -412,7 +484,8 @@ function empezarConstruir(seguir) {
   if (!seguir) { st.fase = 'construir'; st.buildLeft = SEG; guardar(); }
   cerrar(); actualizarHud();
 }
-$('ipListo').addEventListener('click', () => { if (st.fase === 'construir') st.buildLeft = 0; });
+$('ipListo').addEventListener('click', () => { if (st.fase === 'construir') st.buildLeft = 0; else if (st.fase === 'libre') salirLibre(); });
+$('ipDeshacer').addEventListener('click', () => { if (jugando()) deshacer(); });
 $('ipAyuda').addEventListener('click', () => { if (jugando()) canvas.requestPointerLock(); });
 
 async function finalizar() {
@@ -429,7 +502,64 @@ async function finalizar() {
   sesion.mostrarResumen($('final'), res);
   const big = $('final').querySelector('.ev-big');
   if (big) big.insertAdjacentElement('afterend', el('p', null, 'Valor de tu isla: ' + ev.valor + (ev.estado.some(x => x.ok) ? ' (proyectos completos: ' + ev.estado.filter(x => x.ok).map(x => x.p.nombre).join(', ') + ')' : '') + ' · Tiempo ' + fmt(st.tiempoMs)));
+  if (res.guardado === 'ok') mostrarPuesto(res.fila);
+  const libre = el('button', 'ev-btn verde ip-libre-btn', '🏝 SEGUIR CONSTRUYENDO (SIN NOTA)'); libre.type = 'button';
+  libre.addEventListener('click', entrarLibre);
+  $('final').querySelector('#ev-home')?.insertAdjacentElement('beforebegin', libre);
   mostrarConstructor(ev.valor, antes, ahora);
+  mostrarEconomia(ev);
+}
+
+/* Tu puesto en el ranking de esta ADA (solo el propio; el ranking proyectado muestra el top 10) */
+async function mostrarPuesto(fila) {
+  try {
+    const lista = L.rankRows(await Store.listResults(fila.exam_id), JUEGO.metricas || []);
+    const yo = lista.find(x => L.studentKeyOf(x.row) === L.studentKeyOf(fila));
+    if (!yo) return;
+    $('final').querySelector('.ev-save')?.insertAdjacentElement('afterend', el('p', 'ip-puesto', 'Tu puesto en esta ADA: ' + yo.pos + ' de ' + lista.length));
+  } catch (e) {}
+}
+
+/* La economía de tu isla: lo que elegiste, a qué renunciaste y qué quedó sin terminar */
+function mostrarEconomia(ev) {
+  const t = el('div', 'ev-card ip-eco');
+  t.append(el('h3', null, 'LA ECONOMÍA DE TU ISLA'));
+  const dec = st.decisiones || [];
+  if (dec.length) {
+    const ul = el('ul');
+    dec.forEach(d => ul.append(el('li', null, 'Ronda ' + d.ronda + ': ' + (d.dejo ? 'elegiste ' + d.tomo + ' y renunciaste a ' + d.dejo + '.' : 'recibiste solo ' + d.tomo + ' (respuesta incorrecta).'))));
+    t.append(ul);
+  }
+  const usados = {}; ev.estado.forEach(({ p, cnt }) => Object.entries(p.req).forEach(([m, q]) => { usados[m] = (usados[m] || 0) + Math.min(cnt[m] || 0, q); }));
+  const rec = st.recibido || {};
+  ['ladrillo', 'vidrio'].forEach(m => { if (rec[m]) { const u = usados[m] || 0; t.append(el('p', null, 'Bien escaso · ' + MATS[m].nombre + ': recibiste ' + rec[m] + ' y ' + u + (u === 1 ? ' sirvió' : ' sirvieron') + ' a un proyecto.')); } });
+  const faltan = ev.estado.filter(e => !e.ok);
+  if (!faltan.length) t.append(el('p', 'ip-eco-ok', '¡Completaste los cuatro proyectos! Asignaste bien tus recursos escasos.'));
+  const lista = a => a.length > 1 ? a.slice(0, -1).join(', ') + ' y ' + a[a.length - 1] : a[0];
+  let faltoEscaso = false, faltoComun = false;
+  faltan.forEach(({ p, cnt }) => {
+    const ms = Object.entries(p.req).filter(([m, q]) => (cnt[m] || 0) < q);
+    ms.forEach(([m]) => { if (m === 'ladrillo' || m === 'vidrio') { if (!st.inv[m]) faltoEscaso = true; } else faltoComun = true; });
+    t.append(el('p', null, art(p.nombre).replace(/^./, c => c.toUpperCase()) + p.nombre + ' quedó sin terminar: faltaron ' + lista(ms.map(([m, q]) => (q - (cnt[m] || 0)) + ' de ' + MATS[m].nombre.toLowerCase())) + '.'));
+  });
+  ['ladrillo', 'vidrio'].forEach(m => { const n = st.inv[m] || 0; if (n && faltan.some(e => e.p.req[m] && (e.cnt[m] || 0) < e.p.req[m])) t.append(el('p', 'ip-eco-nota', 'Te ' + (n === 1 ? 'sobró 1 ' + MATS[m].nombre.toLowerCase() : 'sobraron ' + n + ' de ' + MATS[m].nombre.toLowerCase()) + ' sin usar, y un proyecto lo necesitaba: tenías el recurso, pero no lo asignaste.')); });
+  if (faltoEscaso) t.append(el('p', 'ip-eco-nota', 'Con ladrillo y vidrio escasos no se puede tener todo: cada lote que elegiste dejó otro proyecto sin materiales. Ese es el costo de oportunidad.'));
+  if (faltoComun) t.append(el('p', 'ip-eco-nota', 'La madera y la piedra abundan en la isla: ahí lo que te limitó fue el tiempo, que también es un recurso escaso.'));
+  $('final').querySelector('.ev-card')?.insertAdjacentElement('afterend', t);
+}
+
+/* Isla libre: después de terminar, construir sin nota ni reloj mientras los demás acaban */
+let bucleJuego = null;
+function entrarLibre() {
+  st.fase = 'libre'; ORDEN.forEach(m => { st.inv[m] = 99; }); hist.length = 0;
+  $('final').hidden = true; $('juego').hidden = false;
+  $('ipListo').textContent = 'SALIR ▸'; document.body.classList.add('libre');
+  ultimo = performance.now(); renderer.setAnimationLoop(bucleJuego); actualizarHud(); $('ipRonda').textContent = 'LIBRE';
+  avisar('Isla libre: construye lo que quieras. Esto ya no cuenta para tu nota.');
+}
+function salirLibre() {
+  st.fase = 'fin'; if (document.pointerLockElement) document.exitPointerLock(); teclas.clear();
+  renderer.setAnimationLoop(null); $('juego').hidden = true; $('final').hidden = false; window.scrollTo(0, 0);
 }
 
 /* Tarjeta del constructor en la pantalla final: nivel, experiencia y vestuario */
@@ -470,9 +600,11 @@ function guardarPos() { st.pos = [pos.x, pos.y, pos.z]; st.yaw = yaw; st.pitch =
 
 /* ══════════ Bucle ══════════ */
 let ultimo = performance.now(), guardadoEn = 0;
-renderer.setAnimationLoop(now => {
+bucleJuego = now => {
   const dt = Math.min(now - ultimo, 100); ultimo = now;
   const activo = !pausado && !document.hidden;
+  medirRendimiento(now); repetirMantenido(now);
+  if (activo && st.fase === 'libre') { const s = dt / 1000; for (let i = 0; i < 4; i++) moverJugador(s / 4); }
   if (activo && st.fase === 'construir') {
     st.tiempoMs += dt; st.buildLeft -= dt / 1000;
     const s = dt / 1000; for (let i = 0; i < 4; i++) moverJugador(s / 4);
@@ -484,16 +616,32 @@ renderer.setAnimationLoop(now => {
   camara.ultimoSeg = seg;
   moverParticulas(dt / 1000);
   camara(dt / 1000);
-  const h = st.fase === 'construir' ? mira() : null;
+  const h = enIsla() ? mira() : null;
   marco.visible = !!h; if (h) marco.position.set(h.x + 0.5, h.y + 0.5, h.z + 0.5);
   $('ipReloj').textContent = fmt(st.tiempoMs);
-  const b = $('ipBuild'); b.textContent = st.fase === 'construir' ? '⏱ ' + Math.ceil(st.buildLeft) + ' s' : ''; b.classList.toggle('low', st.fase === 'construir' && st.buildLeft < 6);
+  const b = $('ipBuild'); b.textContent = st.fase === 'construir' ? '⏱ ' + Math.ceil(st.buildLeft) + ' s' : st.fase === 'libre' ? '∞ LIBRE' : ''; b.classList.toggle('low', st.fase === 'construir' && st.buildLeft <= 5);
   renderer.render(scene, camera);
-});
+};
+renderer.setAnimationLoop(bucleJuego);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) ultimo = performance.now(); else { teclas.clear(); guardarPos(); guardar(); } });
+
+/* ══════════ Ventana de ajustes ══════════ */
+function abrirAjustes() {
+  pausado = true; teclas.clear(); if (document.pointerLockElement) document.exitPointerLock();
+  $('ajSens').value = AJ.sens; $('ajFov').value = AJ.fov; $('ajCal').value = AJ.calidad; $('ajAtras').checked = !!AJ.atras;
+  $('ajSensV').textContent = Number(AJ.sens).toFixed(1) + '×'; $('ajFovV').textContent = AJ.fov + '°';
+  $('ipAjCapa').hidden = false;
+}
+$('ipAjustes').addEventListener('click', abrirAjustes);
+$('ajSens').addEventListener('input', e => { AJ.sens = +e.target.value; $('ajSensV').textContent = AJ.sens.toFixed(1) + '×'; guardarAjustes(); });
+$('ajFov').addEventListener('input', e => { AJ.fov = +e.target.value; $('ajFovV').textContent = AJ.fov + '°'; aplicarCalidad(); guardarAjustes(); });
+$('ajCal').addEventListener('change', e => { AJ.calidad = e.target.value; aplicarCalidad(); guardarAjustes(); });
+$('ajAtras').addEventListener('change', e => { AJ.atras = e.target.checked; if (tercera !== AJ.atras) cambiarVista(); guardarAjustes(); });
+$('ajCerrar').addEventListener('click', () => { $('ipAjCapa').hidden = true; pausado = false; ultimo = performance.now(); });
 
 /* ══════════ Reanudar donde iba (mismo equipo) ══════════ */
 if (!st.celebrados) st.celebrados = evaluar().estado.filter(x => x.ok).map(x => x.p.nombre);
+if (st.tercera == null && AJ.atras) tercera = true;
 if (tercera) { tercera = false; cambiarVista(); }
 actualizarHud();
 if (st.fase === 'pregunta' && st.qPos != null && respondidas.has(st.qPos)) {
@@ -502,4 +650,4 @@ if (st.fase === 'pregunta' && st.qPos != null && respondidas.has(st.qPos)) {
 if (st.fase === 'lote' && respondidas.size) mostrarLote();
 else if (st.fase === 'construir') empezarConstruir(true);
 else siguiente();
-window.__isla = { st, evaluar, sesion, romper, poner, pos, teclas, M, girar(y, p) { yaw = y; pitch = p; }, get yaw() { return yaw; }, perfil, cambiarVista, vivos, mira, camera };   /* solo para pruebas */
+window.__isla = { st, evaluar, sesion, romper, poner, pos, teclas, M, girar(y, p) { yaw = y; pitch = p; }, get yaw() { return yaw; }, perfil, cambiarVista, vivos, mira, camera, deshacer, hist, AJ, get calidad() { return calidadAuto; }, entrarLibre };   /* solo para pruebas */

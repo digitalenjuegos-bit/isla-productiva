@@ -47,3 +47,12 @@ Three.js 0.160 se carga desde jsDelivr, como en el kart.
 - Vista desde atrás con V o el botón 👁; sonido con M o 🔊 (sintetizado, sin archivos).
 - Al romper: el bloque se encoge y suelta polvo de su color. Al completar un proyecto: fuegos de colores, letrero y sonido.
 - En modo prueba del docente la experiencia no se guarda en el servidor.
+
+## Segunda pasada (opiniones de jugadores y docentes)
+
+- Ajustes (⚙): sensibilidad para mirar, campo de visión, empezar con vista desde atrás y calidad de imagen. Se guardan en el equipo.
+- Calidad automática: si el equipo no llega a unos 28 cuadros por segundo, baja la resolución y la distancia de visión (nunca sube sola).
+- Deshacer (Z o ↶) las últimas 30 acciones; mantener presionado pone o rompe en línea (clic sostenido o dedo quieto en celular).
+- Aviso de costo de oportunidad al poner ladrillo o vidrio, y resumen final «La economía de tu isla»: lotes elegidos y renunciados, bienes escasos usados, proyectos sin terminar.
+- Al terminar: puesto propio en la ADA y botón «Seguir construyendo (sin nota)» (isla libre, sin reloj ni guardado).
+- Ranking proyectado: solo el top 10 (`rankingMax` en base/config.js).

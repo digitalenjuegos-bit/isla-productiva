@@ -11,6 +11,7 @@
 export const JUEGO = {
   id: 'isla-productiva',                /* minúsculas y guiones; nunca cambiarlo con notas guardadas */
   titulo: 'Isla Productiva',
+  rankingMax: 10,                      /* el ranking proyectado muestra solo el top 10; cada estudiante ve su puesto al terminar */
   subtitulo: 'Economía IB',
   maxPreguntas: 20,
   palabraJugador: 'constructor',

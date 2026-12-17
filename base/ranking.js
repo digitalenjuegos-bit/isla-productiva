@@ -8,7 +8,7 @@ import { keyOk, sessionOk, setSessionKey } from './clave.js';
 
 const $ = id => document.getElementById(id);
 const esc = L.escapeHtml, MET = JUEGO.metricas || [];
-const REFRESH_MS = 5000, MAX_ROWS = 30, FRESH_MS = 20000;
+const REFRESH_MS = 5000, MAX_ROWS = JUEGO.rankingMax || 30, FRESH_MS = 20000;   /* JUEGO.rankingMax: cuántos nombres se proyectan */
 const PARAMS = new URLSearchParams(location.search);
 const seenAt = new Map();
 let code = L.slugify(PARAMS.get('ada') || ''), rows = [], banks = [], first = true;

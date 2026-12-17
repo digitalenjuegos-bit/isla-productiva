@@ -50,6 +50,7 @@
     <span>Valor <b id="ipValor">0</b></span>
     <span class="ip-nv">Nivel <b id="ipNivel">1</b></span>
     <button class="ip-mudo" id="ipMudo" type="button" aria-label="Sonido">🔊</button>
+    <button class="ip-mudo" id="ipAjustes" type="button" aria-label="Ajustes">⚙</button>
   </header>
   <div class="ip-fiesta" id="ipFiesta" aria-live="polite"></div>
   <aside class="ip-proy" id="ipProy" aria-label="Proyectos"></aside>
@@ -58,6 +59,7 @@
     <button class="ip-modo" id="ipModo" type="button">⛏ ROMPER</button>
     <span class="ip-build" id="ipBuild"></span>
     <button class="ip-vista" id="ipVista" type="button">👁 VER CONSTRUCTOR</button>
+    <button class="ip-vista" id="ipDeshacer" type="button" title="Deshacer (Z)">↶ DESHACER</button>
     <button class="ev-btn verde" id="ipListo" type="button">LISTO ▸</button>
   </footer>
   <div class="ip-mira" aria-hidden="true"></div>
@@ -66,7 +68,7 @@
     <span>W / S o ↑ ↓: avanzar y retroceder · ← → o Q / E: girar · A / D: paso al lado</span>
     <span>Ratón: mirar (o arrastra con el botón presionado) · Espacio: saltar</span>
     <span>Clic izquierdo: romper (troncos dan madera, rocas dan piedra) · Clic derecho: poner</span>
-    <span>1 a 4 o rueda: material · V: ver tu constructor · M: sonido · Enter: LISTO · Esc: soltar el ratón</span>
+    <span>1 a 4 o rueda: material · mantén el clic para poner o romper en línea · Z: deshacer · V: ver tu constructor · M: sonido · ⚙: ajustes · Enter: LISTO · Esc: soltar el ratón</span>
   </button>
   <div class="ip-tactil" id="ipTactil" hidden>
     <button class="ip-saltar" id="ipSaltar" type="button">⤒</button>
@@ -75,6 +77,18 @@
   <div class="ip-overlay" id="ipCapa" hidden><div class="ip-card" id="ipCard"></div></div>
 </main>
 
+<div class="ev-overlay" id="ipAjCapa" hidden role="dialog" aria-modal="true">
+  <div class="ev-card ip-ajustes">
+    <h2>AJUSTES</h2>
+    <label>Sensibilidad para mirar <b id="ajSensV">1.0×</b><input type="range" id="ajSens" min="0.4" max="2" step="0.1"></label>
+    <label>Campo de visión <b id="ajFovV">70°</b><input type="range" id="ajFov" min="60" max="100" step="5"></label>
+    <p class="ip-aj-nota">Si te mareas, sube el campo de visión, baja la sensibilidad o juega con la vista desde atrás.</p>
+    <label class="ev-check"><input type="checkbox" id="ajAtras"> Empezar con la vista desde atrás</label>
+    <label>Calidad de imagen
+      <select id="ajCal"><option value="auto">Automática (baja sola si el equipo va lento)</option><option value="baja">Baja</option><option value="media">Media</option><option value="alta">Alta</option></select></label>
+    <div class="ev-row"><button class="ev-btn azul" id="ajCerrar" type="button">LISTO</button></div>
+  </div>
+</div>
 <div id="final"></div>
 <script type="module" src="juego/juego.js"></script>
 </body>

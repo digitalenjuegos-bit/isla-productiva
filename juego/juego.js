@@ -45,16 +45,50 @@ const CONSUELO = { ladrillo: 1 };
 const textoLote = l => Object.entries(l).map(([m, n]) => n + ' de ' + MATS[m].nombre.toLowerCase()).join(' + ');
 const hex = c => '#' + c.toString(16).padStart(6, '0');
 
-/* ══════════ Inicio (la base) ══════════ */
+/* ══════════ Escena (se arma antes, para la portada) ══════════ */
 let pausado = false;
 const TACTIL = matchMedia('(pointer: coarse)').matches;
+const canvas = $('escena');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: !TACTIL });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xbfe8ff); scene.fog = new THREE.Fog(0xbfe8ff, 26, 60);
+const camera = new THREE.PerspectiveCamera(70, 1, 0.05, 160);
+camera.rotation.order = 'YXZ';
+scene.add(new THREE.HemisphereLight(0xffffff, 0x8aa070, 1.7));
+const sol = new THREE.DirectionalLight(0xffffff, 1.0); sol.position.set(20, 40, 10); scene.add(sol);
+const agua = new THREE.Mesh(new THREE.PlaneGeometry(240, 240), new THREE.MeshLambertMaterial({ color: 0x4fb0e6, transparent: true, opacity: 0.82 }));
+agua.rotation.x = -Math.PI / 2; agua.position.set(M.W / 2, M.AGUA + 0.85, M.D / 2); scene.add(agua);
+M.generar();
+M.construirTodo(scene);
+function ajustarTamano() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+addEventListener('resize', ajustarTamano); ajustarTamano();
+
+/* ══════════ Portada: la isla gira despacio detrás del menú ══════════ */
+document.body.classList.add('en-portada');
+$('juego').hidden = false;
+scene.fog.near = 60; scene.fog.far = 140;
+renderer.setAnimationLoop(now => {
+  const a = now / 14000;
+  camera.position.set(C + Math.cos(a) * 40, 24, C + Math.sin(a) * 40);
+  camera.lookAt(C, M.SUELO - 1, C);
+  renderer.render(scene, camera);
+});
+$('ipComo').addEventListener('click', () => { $('ipComoCapa').hidden = false; });
+$('ipComoCerrar').addEventListener('click', () => { $('ipComoCapa').hidden = true; });
+$('ipComoCapa').addEventListener('click', e => { if (e.target === $('ipComoCapa')) $('ipComoCapa').hidden = true; });
+
+/* ══════════ Inicio (la base) ══════════ */
 const sesion = await iniciarEvaluacion({
   raiz: $('inicio'),
   reglasExtra: 'Cada respuesta correcta te deja elegir <b>uno</b> de dos lotes (el otro es tu costo de oportunidad). Luego caminas por la isla: rompe troncos y rocas para conseguir madera y piedra, y construye. Ladrillo y vidrio solo llegan en los lotes.',
   alAbrirDocente: () => { pausado = true; if (document.pointerLockElement) document.exitPointerLock(); },
   alCerrarDocente: () => { pausado = false; }
 });
-$('inicio').hidden = true; $('juego').hidden = false;
+$('portada').hidden = true; $('ipComoCapa').hidden = true;
+document.body.classList.remove('en-portada');
+scene.fog.near = 26; scene.fog.far = 60;
+camera.rotation.order = 'YXZ';
 
 const SEG = Number(sesion.ajustes.segundosConstruccion) || 30;
 const ESCALA = Math.max(1, Math.round(sesion.preguntas.length / 6));
@@ -65,23 +99,12 @@ const st = Object.assign({ fase: 'pregunta', qPos: null, inv: { madera: 4, piedr
 const guardar = () => sesion.guardarEstado(st);
 let matSel = 'madera', modo = 'romper';
 
-/* ══════════ Escena ══════════ */
-const canvas = $('escena');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: !TACTIL });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
-const scene = new THREE.Scene();
-scene.background = new THREE.Color(0xbfe8ff); scene.fog = new THREE.Fog(0xbfe8ff, 26, 60);
-const camera = new THREE.PerspectiveCamera(70, 1, 0.05, 120);
-camera.rotation.order = 'YXZ';
-scene.add(new THREE.HemisphereLight(0xffffff, 0x8aa070, 1.7));
-const sol = new THREE.DirectionalLight(0xffffff, 1.0); sol.position.set(20, 40, 10); scene.add(sol);
-const agua = new THREE.Mesh(new THREE.PlaneGeometry(240, 240), new THREE.MeshLambertMaterial({ color: 0x4fb0e6, transparent: true, opacity: 0.82 }));
-agua.rotation.x = -Math.PI / 2; agua.position.set(M.W / 2, M.AGUA + 0.85, M.D / 2); scene.add(agua);
-
-M.generar();
-st.quitados.forEach(k => { const [x, y, z] = k.split(',').map(Number); M.set(x, y, z, M.B.AIRE); });
-Object.entries(st.bloques).forEach(([k, m]) => { const [x, y, z] = k.split(',').map(Number); M.set(x, y, z, MATS[m].bloque); });
-M.construirTodo(scene);
+/* Lo que el estudiante ya cambió en este equipo (al reanudar) */
+if (st.quitados.length || Object.keys(st.bloques).length) {
+  st.quitados.forEach(k => { const [x, y, z] = k.split(',').map(Number); M.set(x, y, z, M.B.AIRE); });
+  Object.entries(st.bloques).forEach(([k, m]) => { const [x, y, z] = k.split(',').map(Number); M.set(x, y, z, MATS[m].bloque); });
+  M.construirTodo(scene);
+}
 
 /* Parcelas de proyectos: piso de color y letrero */
 function letrero(texto, color) {
@@ -100,9 +123,6 @@ PROYECTOS.forEach(p => {
 });
 const marco = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1.004, 1.004, 1.004)), new THREE.LineBasicMaterial({ color: 0x1b2540 }));
 marco.visible = false; scene.add(marco);
-
-function ajustarTamano() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
-addEventListener('resize', ajustarTamano); ajustarTamano();
 
 /* ══════════ Jugador ══════════ */
 const pos = new THREE.Vector3(...st.pos), vel = new THREE.Vector3();

@@ -57,3 +57,24 @@
 body.tactil .ip-proy { opacity: .9; }
 body:not(.tactil) .ip-modo { display: none; }
 html, body { overscroll-behavior: none; }
+
+/* ── Portada ── */
+body.en-portada #juego > :not(canvas) { display: none !important; }
+.ip-portada { position: fixed; inset: 0; z-index: 30; overflow-y: auto; display: flex; flex-direction: column; align-items: center;
+  padding: 5vh 12px 24px; background: linear-gradient(180deg, rgba(20, 60, 110, .30), rgba(20, 60, 110, .05) 45%, rgba(10, 30, 50, .35)); }
+.ip-portada[hidden] { display: none; }
+.ip-logo { margin: 0; display: flex; flex-direction: column; align-items: center; line-height: .92; font-weight: 900; letter-spacing: 2px; user-select: none; }
+.ip-logo-a { font-size: clamp(28px, 6vw, 54px); color: #fff4d6; padding: 4px 18px; border-radius: 12px; background: #3f8f4a;
+  box-shadow: 0 6px 0 #2a6332, 0 10px 18px rgba(0, 0, 0, .25); transform: rotate(-3deg); }
+.ip-logo-b { margin-top: 12px; font-size: clamp(40px, 10.5vw, 96px); color: #ffd25a;
+  text-shadow: 0 3px 0 #e0952a, 0 6px 0 #b86f1c, 0 9px 0 #7f4a12, 0 14px 22px rgba(0, 0, 0, .35); }
+.ip-lema { margin: 18px 0 6px; color: #fff; font-weight: 800; letter-spacing: 3px; font-size: 15px; text-shadow: 0 2px 6px rgba(0, 0, 0, .5); }
+.ip-portada .ev-start { margin: 14px auto 10px; background: rgba(255, 255, 255, .93); backdrop-filter: blur(4px); }
+.ip-portada .ev-title { display: none; }
+.ip-portada-row { display: flex; gap: 10px; }
+.ip-pie { margin: 14px 0 0; color: #fff; font-weight: 800; font-size: 12.5px; letter-spacing: 2px; text-shadow: 0 2px 6px rgba(0, 0, 0, .6); text-align: center; }
+.ip-como .ev-card h3 { margin: 14px 0 4px; font-size: 15px; }
+.ip-como .ev-card p { margin: 0; font-size: 14px; }
+.ip-pasos { margin: 8px 0 0; padding-left: 20px; display: grid; gap: 6px; font-size: 14.5px; }
+.ip-como { z-index: 40; }
+@media (max-width: 480px) { .ip-pie { font-size: 11px; letter-spacing: 1px; } .ip-lema { letter-spacing: 2px; } }

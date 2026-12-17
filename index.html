@@ -11,8 +11,35 @@
   "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 </head>
 <body class="ev-page">
-<!-- La base dibuja aquí la pantalla de inicio (curso, nombre, reglas) -->
-<div id="inicio"></div>
+<!-- Portada: logo y menú sobre la isla que gira; la base dibuja en #inicio el curso, el nombre y COMENZAR -->
+<section class="ip-portada" id="portada">
+  <h1 class="ip-logo" aria-label="Isla Productiva">
+    <span class="ip-logo-a" aria-hidden="true">ISLA</span>
+    <span class="ip-logo-b" aria-hidden="true">PRODUCTIVA</span>
+  </h1>
+  <p class="ip-lema">Recolecta · Elige · Construye</p>
+  <div id="inicio"></div>
+  <div class="ip-portada-row">
+    <button class="ev-btn azul" id="ipComo" type="button">CÓMO JUGAR</button>
+  </div>
+  <p class="ip-pie">4 PROYECTOS · BIENES ESCASOS · 1 INTENTO</p>
+</section>
+<div class="ev-overlay ip-como" id="ipComoCapa" hidden role="dialog" aria-modal="true">
+  <div class="ev-card">
+    <h2>CÓMO JUGAR</h2>
+    <ol class="ip-pasos">
+      <li><b>Responde la pregunta.</b> Si aciertas, eliges <b>uno</b> de dos lotes de ladrillo o vidrio: lo que dejas es tu costo de oportunidad. Si fallas, recibes poco.</li>
+      <li><b>Recolecta en la isla.</b> Rompe troncos para conseguir madera y rocas para conseguir piedra.</li>
+      <li><b>Construye en las parcelas de colores:</b> Granja, Taller, Mercado y Escuela. Cada proyecto completo da un bono.</li>
+      <li><b>Tienes pocos segundos por ronda:</b> decide qué construir primero.</li>
+    </ol>
+    <h3>Computador</h3>
+    <p>Clic en la isla para empezar. ↑ ↓ o W S: avanzar y retroceder · ← → o Q E: girar · A D: paso al lado · Ratón: mirar · Espacio: saltar · Clic izquierdo: romper · Clic derecho: poner · 1 a 4: material · Enter: listo.</p>
+    <h3>Celular o tableta</h3>
+    <p>Palanca a la izquierda: adelante avanza y a los lados gira · Arrastra a la derecha para mirar · Toca para romper o poner · Botón ⤒ para saltar.</p>
+    <div class="ev-row"><button class="ev-btn verde" id="ipComoCerrar" type="button">ENTENDIDO</button></div>
+  </div>
+</div>
 
 <main id="juego" hidden>
   <canvas id="escena" aria-label="Isla en 3D"></canvas>

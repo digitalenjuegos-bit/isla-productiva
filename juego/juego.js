@@ -125,9 +125,15 @@ function moverJugador(dt) {
   let f = 0, s = 0;
   if (teclas.has('KeyW') || teclas.has('ArrowUp')) f += 1;
   if (teclas.has('KeyS') || teclas.has('ArrowDown')) f -= 1;
-  if (teclas.has('KeyD') || teclas.has('ArrowRight')) s += 1;
-  if (teclas.has('KeyA') || teclas.has('ArrowLeft')) s -= 1;
-  f += -joy.y; s += joy.x;
+  if (teclas.has('KeyD')) s += 1;
+  if (teclas.has('KeyA')) s -= 1;
+  /* Girar: flechas izquierda/derecha y Q/E; en celular, la palanca hacia los lados también gira */
+  let giro = 0;
+  if (teclas.has('ArrowLeft') || teclas.has('KeyQ')) giro += 1;
+  if (teclas.has('ArrowRight') || teclas.has('KeyE')) giro -= 1;
+  giro -= joy.x;
+  yaw += giro * 2.6 * dt;
+  f += -joy.y;
   const len = Math.hypot(f, s); if (len > 1) { f /= len; s /= len; }
   const vmax = 4.4, sn = Math.sin(yaw), cs = Math.cos(yaw);
   vel.x = (-sn * f + cs * s) * vmax; vel.z = (-cs * f - sn * s) * vmax;
@@ -172,7 +178,9 @@ canvas.addEventListener('mousedown', e => {
 });
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 document.addEventListener('mousemove', e => {
-  if (document.pointerLockElement !== canvas || !jugando()) return;
+  /* Mirar con el ratón capturado, o arrastrando con el botón presionado si el navegador no lo captura */
+  if (!jugando() || TACTIL) return;
+  if (document.pointerLockElement !== canvas && !(e.buttons && e.target === canvas)) return;
   yaw -= e.movementX * 0.0026; pitch = Math.max(-1.5, Math.min(1.5, pitch - e.movementY * 0.0026));
 });
 document.addEventListener('pointerlockchange', () => { $('ipAyuda').hidden = !!document.pointerLockElement || TACTIL || st.fase !== 'construir'; });
@@ -191,7 +199,7 @@ const toques = new Map();
 canvas.addEventListener('pointerdown', e => {
   if ((e.pointerType !== 'touch' && !TACTIL) || !jugando()) return;
   e.preventDefault();
-  canvas.setPointerCapture?.(e.pointerId);
+  try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
   const izq = e.clientX < innerWidth * 0.4;
   toques.set(e.pointerId, { izq, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, t: performance.now() });
   if (izq) { const j = $('ipJoy'); j.hidden = false; j.style.left = e.clientX + 'px'; j.style.top = e.clientY + 'px'; }
@@ -348,4 +356,4 @@ if (st.fase === 'pregunta' && st.qPos != null && respondidas.has(st.qPos)) {
 if (st.fase === 'lote' && respondidas.size) mostrarLote();
 else if (st.fase === 'construir') empezarConstruir(true);
 else siguiente();
-window.__isla = { st, evaluar, sesion, romper, poner, pos, teclas, M, girar(y, p) { yaw = y; pitch = p; } };   /* solo para pruebas */
+window.__isla = { st, evaluar, sesion, romper, poner, pos, teclas, M, girar(y, p) { yaw = y; pitch = p; }, get yaw() { return yaw; } };   /* solo para pruebas */

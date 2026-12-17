@@ -9,9 +9,10 @@ Cada ronda: una pregunta del banco Aiken → si acierta, el estudiante elige **u
 (el otro es su costo de oportunidad); si falla, recibe un lote pequeño → camina por la isla en primera persona durante
 los segundos que fije el docente (ajuste «Segundos para construir por ronda»). Al responder todas, el juego termina y guarda la nota.
 
-- Computador: clic en la escena para capturar el ratón; W A S D o flechas para caminar, Espacio para saltar, ratón para mirar,
+- Computador: clic en la escena para capturar el ratón; W/S o ↑ ↓ para avanzar y retroceder, ← → o Q/E para girar, A/D para paso al lado,
+  Espacio para saltar, ratón para mirar (o arrastrar con el botón presionado),
   clic izquierdo para romper, clic derecho para poner, 1 a 4 o la rueda para elegir material, Enter para LISTO, Esc para soltar el ratón.
-- Celular o tableta: palanca en el lado izquierdo, arrastrar en el lado derecho para mirar, tocar para la acción,
+- Celular o tableta: palanca en el lado izquierdo (adelante/atrás avanza, a los lados gira), arrastrar en el lado derecho para mirar, tocar para la acción,
   botón ROMPER/PONER y botón de salto.
 - Romper un tronco da 1 de madera y una roca da 1 de piedra. Ladrillo y vidrio solo llegan en los lotes (bienes escasos).
   Romper un bloque propio devuelve el material. El fondo de la isla no se puede romper.

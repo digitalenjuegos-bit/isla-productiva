@@ -32,9 +32,10 @@
       <li><b>Recolecta en la isla.</b> Rompe troncos para conseguir madera y rocas para conseguir piedra.</li>
       <li><b>Construye en las parcelas de colores:</b> Granja, Taller, Mercado y Escuela. Cada proyecto completo da un bono.</li>
       <li><b>Tienes pocos segundos por ronda:</b> decide qué construir primero.</li>
+      <li><b>Sube de nivel:</b> el valor de tu isla se suma a tu experiencia de una ADA a otra y desbloquea nuevos trajes para tu constructor.</li>
     </ol>
     <h3>Computador</h3>
-    <p>Clic en la isla para empezar. ↑ ↓ o W S: avanzar y retroceder · ← → o Q E: girar · A D: paso al lado · Ratón: mirar · Espacio: saltar · Clic izquierdo: romper · Clic derecho: poner · 1 a 4: material · Enter: listo.</p>
+    <p>Clic en la isla para empezar. ↑ ↓ o W S: avanzar y retroceder · ← → o Q E: girar · A D: paso al lado · Ratón: mirar · Espacio: saltar · Clic izquierdo: romper · Clic derecho: poner · 1 a 4: material · V: ver tu constructor · M: sonido · Enter: listo.</p>
     <h3>Celular o tableta</h3>
     <p>Palanca a la izquierda: adelante avanza y a los lados gira · Arrastra a la derecha para mirar · Toca para romper o poner · Botón ⤒ para saltar.</p>
     <div class="ev-row"><button class="ev-btn verde" id="ipComoCerrar" type="button">ENTENDIDO</button></div>
@@ -47,12 +48,16 @@
     <span>Ronda <b id="ipRonda">1</b></span>
     <span id="ipReloj">0:00.000</span>
     <span>Valor <b id="ipValor">0</b></span>
+    <span class="ip-nv">Nivel <b id="ipNivel">1</b></span>
+    <button class="ip-mudo" id="ipMudo" type="button" aria-label="Sonido">🔊</button>
   </header>
+  <div class="ip-fiesta" id="ipFiesta" aria-live="polite"></div>
   <aside class="ip-proy" id="ipProy" aria-label="Proyectos"></aside>
   <footer class="ip-bar" id="ipBar">
     <div class="ip-inv" id="ipInv"></div>
     <button class="ip-modo" id="ipModo" type="button">⛏ ROMPER</button>
     <span class="ip-build" id="ipBuild"></span>
+    <button class="ip-vista" id="ipVista" type="button">👁 VER CONSTRUCTOR</button>
     <button class="ev-btn verde" id="ipListo" type="button">LISTO ▸</button>
   </footer>
   <div class="ip-mira" aria-hidden="true"></div>
@@ -61,7 +66,7 @@
     <span>W / S o ↑ ↓: avanzar y retroceder · ← → o Q / E: girar · A / D: paso al lado</span>
     <span>Ratón: mirar (o arrastra con el botón presionado) · Espacio: saltar</span>
     <span>Clic izquierdo: romper (troncos dan madera, rocas dan piedra) · Clic derecho: poner</span>
-    <span>1 a 4 o rueda: material · Enter: LISTO · Esc: soltar el ratón</span>
+    <span>1 a 4 o rueda: material · V: ver tu constructor · M: sonido · Enter: LISTO · Esc: soltar el ratón</span>
   </button>
   <div class="ip-tactil" id="ipTactil" hidden>
     <button class="ip-saltar" id="ipSaltar" type="button">⤒</button>

@@ -38,3 +38,12 @@ python3 -m http.server 8771
 
 Abrir `http://localhost:8771/?db=http://localhost:8766` (necesita un banco y una nómina en el servidor falso).
 Three.js 0.160 se carga desde jsDelivr, como en el kart.
+
+## Niveles, trajes y efectos
+
+- Experiencia: el valor de la isla de cada partida se suma al perfil del estudiante (guardado en `juegos/isla-productiva/perfiles/`), de una ADA a otra. Se suma al terminar la partida; al terminar, el intento queda cerrado en ese equipo.
+- Niveles: Aprendiz (0), Constructor (40), Arquitecto (120), Maestro de obras (250), Leyenda de la isla (450). Cada nivel desbloquea un traje del constructor, que se elige en la pantalla final.
+- El nivel no depende de la nota y no se muestra la nota a nadie más que al docente.
+- Vista desde atrás con V o el botón 👁; sonido con M o 🔊 (sintetizado, sin archivos).
+- Al romper: el bloque se encoge y suelta polvo de su color. Al completar un proyecto: fuegos de colores, letrero y sonido.
+- En modo prueba del docente la experiencia no se guarda en el servidor.

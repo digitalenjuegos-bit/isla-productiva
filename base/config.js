@@ -19,7 +19,8 @@ export const JUEGO = {
   /* Después de los aciertos (ocultos): mayor valor de la isla y, si empatan, menor tiempo. */
   metricas: [
     { clave: 'valor', etiqueta: 'Valor de la isla', formato: 'numero', orden: 'desc' },
-    { clave: 'timeMs', etiqueta: 'Tiempo', formato: 'tiempo', orden: 'asc' }
+    { clave: 'timeMs', etiqueta: 'Tiempo', formato: 'tiempo', orden: 'asc' },
+    { clave: 'nivel', etiqueta: 'Nivel', formato: 'numero', orden: 'desc' }
   ],
 
   ajustesExtra: [

@@ -12,6 +12,9 @@
 import * as THREE from 'three';
 import { iniciarEvaluacion } from '../base/estudiante.js';
 import * as M from './mundo.js';
+import * as P from './perfil.js';
+import { crearConstructor, vitrina } from './avatar.js';
+import { sonar, alternarMudo, estaMudo } from './sonido.js';
 
 const $ = id => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -96,8 +99,14 @@ PROYECTOS.forEach(p => { Object.keys(p.req).forEach(m => { p.req[m] *= ESCALA; }
 const respondidas = new Set(sesion.respondidas.map(a => a.pos));
 const st = Object.assign({ fase: 'pregunta', qPos: null, inv: { madera: 4, piedra: 0, ladrillo: 0, vidrio: 0 }, bloques: {}, quitados: [], tiempoMs: 0, buildLeft: 0, loteOk: false,
   pos: [C + 0.5, M.SUELO + 0.01, C + 0.5], yaw: 0, pitch: -0.25 }, sesion.estadoGuardado || {});
-const guardar = () => sesion.guardarEstado(st);
+let terminado = false;
+const guardar = () => { if (!terminado) sesion.guardarEstado(st); };
 let matSel = 'madera', modo = 'romper';
+
+/* Perfil del constructor (experiencia y apariencia, de una ADA a otra) */
+const perfil = await P.cargar(sesion.estudiante, sesion.prueba);
+let fig = crearConstructor(P.apariencia(perfil.apariencia)); fig.grupo.visible = false; scene.add(fig.grupo);
+let tercera = !!st.tercera;
 
 /* Lo que el estudiante ya cambió en este equipo (al reanudar) */
 if (st.quitados.length || Object.keys(st.bloques).length) {
@@ -167,26 +176,88 @@ function moverJugador(dt) {
   if (!choca(pos.x, ny, pos.z)) pos.y = ny; else { if (vel.y < 0) { enSuelo = true; pos.y = Math.floor(pos.y + 0.001); } vel.y = 0; }
   if (pos.y < 0.5) { pos.set(C + 0.5, M.SUELO + 0.01, C + 0.5); vel.set(0, 0, 0); }
 }
-function camara() { camera.position.set(pos.x, pos.y + OJO, pos.z); camera.rotation.set(pitch, yaw, 0); }
+const atras = new THREE.Vector3();
+/* Punto de giro de la vista desde atrás: sobre la cabeza, o a la altura de los ojos si arriba hay hojas o techo */
+const pivoteY = () => M.solido(M.get(Math.floor(pos.x), Math.floor(pos.y + OJO + 0.5), Math.floor(pos.z))) ? pos.y + OJO : pos.y + OJO + 0.5;
+function camara(dt) {
+  fig.grupo.visible = tercera;
+  if (!tercera) { camera.position.set(pos.x, pos.y + OJO, pos.z); camera.rotation.set(pitch, yaw, 0); return; }
+  /* Vista desde atrás: la cámara sigue al constructor a 3,6 bloques */
+  camera.rotation.set(pitch, yaw, 0); camera.getWorldDirection(atras);
+  /* Acercar la cámara si detrás hay un árbol, una roca o el suelo */
+  const hx = pos.x, hy = pivoteY(), hz = pos.z; let d = 0.3;
+  while (d < 3.6 && !M.solido(M.get(Math.floor(hx - atras.x * (d + 0.25)), Math.floor(hy - atras.y * (d + 0.25)), Math.floor(hz - atras.z * (d + 0.25))))) d += 0.1;
+  camera.position.set(hx - atras.x * d, hy - atras.y * d, hz - atras.z * d);
+  fig.grupo.position.copy(pos); fig.grupo.rotation.y = yaw; fig.animar(dt || 0, Math.hypot(vel.x, vel.z));
+}
+function cambiarVista() { tercera = !tercera; st.tercera = tercera; $('ipVista').textContent = tercera ? '👁 1.ª PERSONA' : '👁 VER CONSTRUCTOR'; }
 
 /* ══════════ Romper y poner ══════════ */
 const dir = new THREE.Vector3();
-function mira() { camera.getWorldDirection(dir); return M.apuntar(camera.position, dir, 5.5); }
+const cabeza = new THREE.Vector3();
+function mira() {
+  camera.getWorldDirection(dir);
+  /* En vista desde atrás el rayo sale del constructor (sobre la línea de la mira), no de la cámara */
+  if (tercera) { cabeza.set(pos.x, pivoteY(), pos.z); return M.apuntar(cabeza, dir, 6); }
+  return M.apuntar(camera.position, dir, 5.5);
+}
+
+/* ══════════ Partículas: polvo al romper, fuegos al completar un proyecto ══════════ */
+const cubito = new THREE.BoxGeometry(0.14, 0.14, 0.14), mats = new Map(), vivos = [];
+const matDe = c => { if (!mats.has(c)) mats.set(c, new THREE.MeshBasicMaterial({ color: c, transparent: true })); return mats.get(c); };
+function particulas(x, y, z, color, n, { rapidez = 3, vida = 0.7, grav = 14, arriba = 2.5 } = {}) {
+  for (let i = 0; i < n && vivos.length < 260; i++) {
+    const m = new THREE.Mesh(cubito, matDe(color)); m.position.set(x, y, z);
+    const a = Math.random() * Math.PI * 2, e = Math.random() * 0.9 + 0.1;
+    vivos.push({ m, v: new THREE.Vector3(Math.cos(a) * rapidez * e, arriba + Math.random() * rapidez, Math.sin(a) * rapidez * e), vida, t: 0, grav, encoge: false });
+    scene.add(m);
+  }
+}
+function fantasma(x, y, z, color) {   /* el bloque se encoge y oscurece antes de desaparecer */
+  const m = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({ color, transparent: true }));
+  m.position.set(x + 0.5, y + 0.5, z + 0.5); scene.add(m);
+  vivos.push({ m, v: new THREE.Vector3(), vida: 0.18, t: 0, grav: 0, encoge: true });
+}
+function moverParticulas(dt) {
+  for (let i = vivos.length - 1; i >= 0; i--) {
+    const p = vivos[i]; p.t += dt;
+    if (p.encoge) { const k = Math.max(0.01, 1 - p.t / p.vida); p.m.scale.setScalar(k); p.m.material.opacity = k; }
+    else { p.v.y -= p.grav * dt; p.m.position.addScaledVector(p.v, dt); p.m.rotation.x += dt * 6; p.m.rotation.y += dt * 5; }
+    if (p.t >= p.vida) { scene.remove(p.m); if (p.encoge) { p.m.geometry.dispose(); p.m.material.dispose(); } vivos.splice(i, 1); }
+  }
+}
+const FUEGOS = [0xff5a5f, 0xffd23f, 0x3fd0c9, 0x9b7bff, 0x7ee36b];
+function celebrar(p) {
+  sonar.proyecto();
+  const cx = p.x0 + 2, cz = p.z0 + 2;
+  for (let k = 0; k < 4; k++) setTimeout(() => particulas(cx + (Math.random() - 0.5) * 3, M.SUELO + 5 + Math.random() * 2, cz + (Math.random() - 0.5) * 3, FUEGOS[(k + p.bono) % FUEGOS.length], 34, { rapidez: 5, vida: 1.3, grav: 4, arriba: 1 }), k * 220);
+  const f = $('ipFiesta'); f.textContent = '¡' + p.nombre + ' completa! +' + p.bono; f.style.setProperty('--c', hex(p.color));
+  f.classList.remove('show'); void f.offsetWidth; f.classList.add('show');
+}
+function revisarProyectos() {
+  st.celebrados = st.celebrados || [];
+  evaluar().estado.forEach(({ p, ok }) => { if (ok && !st.celebrados.includes(p.nombre)) { st.celebrados.push(p.nombre); celebrar(p); } });
+}
 const dentroJugador = (x, y, z) => x + 1 > pos.x - R && x < pos.x + R && z + 1 > pos.z - R && z < pos.z + R && y + 1 > pos.y && y < pos.y + ALTO;
 function romper() {
   const h = mira(); if (!h || h.y === 0) return;
-  const t = M.get(h.x, h.y, h.z), k = h.x + ',' + h.y + ',' + h.z;
+  const t = M.get(h.x, h.y, h.z), k = h.x + ',' + h.y + ',' + h.z, color = (M.COL[t] || [0x999999, 0x999999])[1];
+  sonar.romper(t === M.B.ROCA || t === M.B.PIEDRA || t === M.B.LADRILLO || t === M.B.VIDRIO);
   if (st.bloques[k]) { st.inv[st.bloques[k]]++; delete st.bloques[k]; }
-  else { st.quitados.push(k); const m = RECOLECTA[t]; if (m) { st.inv[m]++; avisar('+1 ' + MATS[m].nombre.toLowerCase()); } }
-  M.set(h.x, h.y, h.z, M.B.AIRE); M.actualizarEn(scene, h.x, h.z); actualizarHud(); guardar();
+  else { st.quitados.push(k); const m = RECOLECTA[t]; if (m) { st.inv[m]++; avisar('+1 ' + MATS[m].nombre.toLowerCase()); sonar.recolectar(); } }
+  M.set(h.x, h.y, h.z, M.B.AIRE); M.actualizarEn(scene, h.x, h.z);
+  fantasma(h.x, h.y, h.z, color); particulas(h.x + 0.5, h.y + 0.5, h.z + 0.5, color, 12);
+  actualizarHud(); guardar();
 }
 function poner() {
   const h = mira(); if (!h || !h.prev) return;
   const [x, y, z] = h.prev;
   if (!M.dentro(x, y, z) || dentroJugador(x, y, z)) return;
-  if ((st.inv[matSel] || 0) <= 0) { avisar('No te queda ' + MATS[matSel].nombre.toLowerCase() + '. Rompe troncos o rocas, o elige otro material.'); return; }
+  if ((st.inv[matSel] || 0) <= 0) { sonar.nada(); avisar('No te queda ' + MATS[matSel].nombre.toLowerCase() + '. Rompe troncos o rocas, o elige otro material.'); return; }
   st.inv[matSel]--; st.bloques[x + ',' + y + ',' + z] = matSel;
-  M.set(x, y, z, MATS[matSel].bloque); M.actualizarEn(scene, x, z); actualizarHud(); guardar();
+  M.set(x, y, z, MATS[matSel].bloque); M.actualizarEn(scene, x, z); sonar.poner();
+  particulas(x + 0.5, y + 0.05, z + 0.5, MATS[matSel].color, 6, { rapidez: 1.6, vida: 0.4, arriba: 1 });
+  actualizarHud(); revisarProyectos(); guardar();
 }
 const jugando = () => st.fase === 'construir' && !pausado;
 
@@ -208,6 +279,8 @@ addEventListener('keydown', e => {
   if (!$('ipCapa').hidden || e.altKey || pausado || /^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(e.target.tagName)) return;
   if (/^Digit[1-4]$/.test(e.code)) { matSel = ORDEN[+e.code.slice(5) - 1]; actualizarHud(); return; }
   if (e.code === 'Enter' && st.fase === 'construir') { st.buildLeft = 0; return; }
+  if (e.code === 'KeyV' && st.fase === 'construir') { cambiarVista(); return; }
+  if (e.code === 'KeyM') { $('ipMudo').click(); return; }
   teclas.add(e.code); if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
 });
 addEventListener('keyup', e => teclas.delete(e.code));
@@ -240,6 +313,9 @@ $('ipSaltar').addEventListener('pointerdown', e => { e.preventDefault(); saltoTa
 ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => $('ipSaltar').addEventListener(ev, () => { saltoTactil = false; }));
 function cambiarModo() { modo = modo === 'romper' ? 'poner' : 'romper'; $('ipModo').textContent = modo === 'romper' ? '⛏ ROMPER' : '✚ PONER'; $('ipModo').classList.toggle('quitar', modo === 'poner'); }
 $('ipModo').addEventListener('click', cambiarModo);
+$('ipVista').addEventListener('click', cambiarVista);
+$('ipMudo').textContent = estaMudo() ? '🔇' : '🔊';
+$('ipMudo').addEventListener('click', () => { $('ipMudo').textContent = alternarMudo() ? '🔇' : '🔊'; });
 document.body.classList.toggle('tactil', TACTIL);
 
 /* ══════════ Valor de la isla y HUD ══════════ */
@@ -262,6 +338,7 @@ const fmt = ms => { const t = Math.round(ms), m = Math.floor(t / 60000), s = Mat
 function actualizarHud() {
   const ev = evaluar();
   $('ipValor').textContent = ev.valor;
+  $('ipNivel').textContent = P.nivelDe(perfil.xp).n;
   $('ipRonda').textContent = Math.min(respondidas.size + (st.fase === 'pregunta' ? 1 : 0), sesion.preguntas.length) + ' / ' + sesion.preguntas.length;
   const proy = $('ipProy'); proy.textContent = '';
   ev.estado.forEach(({ p, cnt, ok }) => {
@@ -274,7 +351,9 @@ function actualizarHud() {
   ORDEN.forEach((m, n) => {
     const b = el('button', 'ip-mat' + (m === matSel ? ' sel' : '') + (st.inv[m] ? '' : ' cero')); b.type = 'button';
     b.style.setProperty('--c', hex(MATS[m].color));
-    b.append(el('i'), el('span', null, (TACTIL ? '' : (n + 1) + ' · ') + MATS[m].nombre), el('b', null, String(st.inv[m] || 0)));
+    if (!TACTIL) b.append(el('em', null, String(n + 1)));
+    b.append(el('i'), el('b', null, String(st.inv[m] || 0)), el('span', null, MATS[m].nombre));
+    b.title = MATS[m].nombre;
     b.addEventListener('click', () => { matSel = m; if (TACTIL && modo === 'romper') cambiarModo(); actualizarHud(); });
     inv.append(b);
   });
@@ -300,6 +379,7 @@ function responder(p, i, botones) {
   if (respondidas.has(p.pos)) return;
   const r = sesion.responder(p.pos, i);
   respondidas.add(p.pos); st.fase = 'lote'; st.loteOk = r.ok; guardar();
+  (r.ok ? sonar.acierto : sonar.fallo)();
   botones.forEach((b, k) => { b.disabled = true; if (k === r.correctaIdx) b.classList.add('ok'); else if (k === i) b.classList.add('bad'); });
   card.append(el('p', 'ip-fb ' + (r.ok ? 'ok' : 'bad'), r.ok ? '¡Correcto! Elige tu lote de materiales.' : 'No era esa. La correcta es la ' + 'ABCD'[r.correctaIdx] + '.'));
   if (r.explicacion) card.append(el('p', 'ip-exp', r.explicacion.replace(/\*\*/g, '')));
@@ -310,7 +390,7 @@ function mostrarLote() {
   st.fase = 'lote';
   const tomar = lote => {
     Object.entries(lote).forEach(([m, n]) => { st.inv[m] = (st.inv[m] || 0) + n; });
-    empezarConstruir();
+    sonar.lote(); empezarConstruir();
     if (!TACTIL) canvas.requestPointerLock?.();   /* el clic en el lote ya captura el ratón */
   };
   if (st.loteOk) {
@@ -335,16 +415,56 @@ function empezarConstruir(seguir) {
 $('ipListo').addEventListener('click', () => { if (st.fase === 'construir') st.buildLeft = 0; });
 $('ipAyuda').addEventListener('click', () => { if (jugando()) canvas.requestPointerLock(); });
 
-let terminado = false;
 async function finalizar() {
-  if (terminado) return; terminado = true;
-  st.fase = 'fin'; guardar(); cerrar(); if (document.pointerLockElement) document.exitPointerLock();
+  if (terminado) return;
+  st.fase = 'fin'; guardar(); terminado = true; cerrar(); if (document.pointerLockElement) document.exitPointerLock();
   const ev = evaluar();
-  const res = await sesion.terminar({ metricas: { valor: ev.valor, timeMs: Math.round(st.tiempoMs) } });
+  /* Experiencia: el valor de la isla se suma al perfil del constructor */
+  const antes = P.nivelDe(st.xpDada ? perfil.xp - ev.valor : perfil.xp);
+  if (!st.xpDada) { perfil.xp += ev.valor; perfil.partidas = (perfil.partidas || 0) + 1; st.xpDada = true; sesion.guardarEstado(st); }   /* nunca se suma dos veces */
+  const ahora = P.nivelDe(perfil.xp);
+  P.guardar(sesion.estudiante, perfil, sesion.prueba);   /* antes de enviar la nota, por si se cierra la pestaña */
+  const res = await sesion.terminar({ metricas: { valor: ev.valor, timeMs: Math.round(st.tiempoMs), nivel: ahora.n } });
   $('juego').hidden = true; renderer.setAnimationLoop(null);
   sesion.mostrarResumen($('final'), res);
   const big = $('final').querySelector('.ev-big');
   if (big) big.insertAdjacentElement('afterend', el('p', null, 'Valor de tu isla: ' + ev.valor + (ev.estado.some(x => x.ok) ? ' (proyectos completos: ' + ev.estado.filter(x => x.ok).map(x => x.p.nombre).join(', ') + ')' : '') + ' · Tiempo ' + fmt(st.tiempoMs)));
+  mostrarConstructor(ev.valor, antes, ahora);
+}
+
+/* Tarjeta del constructor en la pantalla final: nivel, experiencia y vestuario */
+function mostrarConstructor(ganado, antes, ahora) {
+  const tarjeta = el('div', 'ev-card ip-perfil');
+  const lienzo = el('canvas', 'ip-vitrina');
+  const info = el('div', 'ip-pinfo');
+  info.append(el('h3', null, 'Nivel ' + ahora.n + ' · ' + ahora.nombre));
+  const sig = P.siguiente(perfil.xp);
+  const barra = el('div', 'ip-xp'), lleno = el('i'); barra.append(lleno);
+  lleno.style.width = (sig ? Math.round((perfil.xp - ahora.xp) / (sig.xp - ahora.xp) * 100) : 100) + '%';
+  info.append(el('p', 'ip-xpt', '+' + ganado + ' de experiencia · ' + perfil.xp + (sig ? ' / ' + sig.xp + ' para ' + sig.nombre : ' (nivel máximo)')), barra);
+  if (ahora.n > antes.n) {
+    const nueva = P.APARIENCIAS.find(a => a.nivel === ahora.n);
+    info.append(el('p', 'ip-sube', '¡Subiste a ' + ahora.nombre + '!' + (nueva ? ' Desbloqueaste: ' + nueva.nombre + '.' : '')));
+    sonar.nivel();
+  }
+  info.append(el('p', 'ip-vt', 'VESTUARIO'));
+  const fila = el('div', 'ip-vest');
+  info.append(fila);
+  if (sesion.prueba) info.append(el('p', 'ip-xpt', 'Modo prueba: la experiencia no se guarda en el servidor.'));
+  tarjeta.append(lienzo, info);
+  $('final').querySelector('.ev-card')?.insertAdjacentElement('afterend', tarjeta);
+  const v = vitrina(lienzo, P.apariencia(perfil.apariencia));
+  const pintar = () => {
+    fila.textContent = '';
+    P.APARIENCIAS.forEach(a => {
+      const libre = ahora.n >= a.nivel, b = el('button', 'ip-ves' + (perfil.apariencia === a.id ? ' sel' : '') + (libre ? '' : ' bloq')); b.type = 'button';
+      b.style.setProperty('--c', hex(a.c.cuerpo)); b.style.setProperty('--h', hex(a.c.sombrero));
+      b.append(el('i'), el('span', null, libre ? a.nombre : '🔒 Nivel ' + a.nivel)); b.disabled = !libre;
+      b.addEventListener('click', () => { perfil.apariencia = a.id; v.vestir(a); P.guardar(sesion.estudiante, perfil, sesion.prueba); pintar(); });
+      fila.append(b);
+    });
+  };
+  pintar();
 }
 function guardarPos() { st.pos = [pos.x, pos.y, pos.z]; st.yaw = yaw; st.pitch = pitch; }
 
@@ -359,7 +479,11 @@ renderer.setAnimationLoop(now => {
     if (st.buildLeft <= 0) { st.buildLeft = 0; teclas.clear(); siguiente(); }
   } else if (activo && st.fase === 'lote') st.tiempoMs += dt;
   if (now - guardadoEn > 3000 && st.fase === 'construir') { guardadoEn = now; guardarPos(); guardar(); }
-  camara();
+  const seg = Math.ceil(st.buildLeft);
+  if (st.fase === 'construir' && seg <= 5 && seg > 0 && seg !== camara.ultimoSeg) sonar.reloj();
+  camara.ultimoSeg = seg;
+  moverParticulas(dt / 1000);
+  camara(dt / 1000);
   const h = st.fase === 'construir' ? mira() : null;
   marco.visible = !!h; if (h) marco.position.set(h.x + 0.5, h.y + 0.5, h.z + 0.5);
   $('ipReloj').textContent = fmt(st.tiempoMs);
@@ -369,6 +493,8 @@ renderer.setAnimationLoop(now => {
 document.addEventListener('visibilitychange', () => { if (!document.hidden) ultimo = performance.now(); else { teclas.clear(); guardarPos(); guardar(); } });
 
 /* ══════════ Reanudar donde iba (mismo equipo) ══════════ */
+if (!st.celebrados) st.celebrados = evaluar().estado.filter(x => x.ok).map(x => x.p.nombre);
+if (tercera) { tercera = false; cambiarVista(); }
 actualizarHud();
 if (st.fase === 'pregunta' && st.qPos != null && respondidas.has(st.qPos)) {
   st.fase = 'lote'; const a = sesion.respondidas.find(x => x.pos === st.qPos); st.loteOk = !!(a && a.ok);
@@ -376,4 +502,4 @@ if (st.fase === 'pregunta' && st.qPos != null && respondidas.has(st.qPos)) {
 if (st.fase === 'lote' && respondidas.size) mostrarLote();
 else if (st.fase === 'construir') empezarConstruir(true);
 else siguiente();
-window.__isla = { st, evaluar, sesion, romper, poner, pos, teclas, M, girar(y, p) { yaw = y; pitch = p; }, get yaw() { return yaw; } };   /* solo para pruebas */
+window.__isla = { st, evaluar, sesion, romper, poner, pos, teclas, M, girar(y, p) { yaw = y; pitch = p; }, get yaw() { return yaw; }, perfil, cambiarVista, vivos, mira, camera };   /* solo para pruebas */

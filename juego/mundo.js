@@ -5,7 +5,7 @@ import * as THREE from 'three';
 export const W = 48, D = 48, H = 22, AGUA = 5, CENTRO = 24, SUELO = 8;
 export const B = { AIRE: 0, PASTO: 1, TIERRA: 2, ROCA: 3, ARENA: 4, TRONCO: 5, HOJAS: 6, BASE: 7, MADERA: 10, PIEDRA: 11, LADRILLO: 12, VIDRIO: 13 };
 /* Color de arriba y de los lados de cada bloque */
-const COL = {
+export const COL = {
   1: [0x86c95f, 0xa7835a], 2: [0xa7835a, 0xa7835a], 3: [0x8d949c, 0x858c95], 4: [0xeedc9a, 0xe6d290],
   5: [0xc49a6c, 0x8a5a33], 6: [0x4fa152, 0x48974b], 7: [0x5d6470, 0x5d6470],
   10: [0xe0b077, 0xd1a066], 11: [0xc3cbd4, 0xb3bcc6], 12: [0xd8664c, 0xc8553d], 13: [0xbfeaf7, 0xa6e0f2]

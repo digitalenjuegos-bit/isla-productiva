@@ -234,7 +234,7 @@ export async function iniciarEvaluacion(opts = {}) {
         if (!prev) { rec.answered.push({ pos, id: v.id, q: v.q, options: v.options, correctIdx: v.answerIdx, selectedIdx: idx, ok, subtopic: v.subtopic }); save(); }
         return { ok: prev ? prev.ok : ok, correctaIdx: v.answerIdx, explicacion: v.explanation, yaRespondida: !!prev };
       },
-      guardarEstado(estado) { rec.estado = estado; save(); },
+      guardarEstado(estado) { if (done) return; rec.estado = estado; save(); },   /* ya terminada: no reabrir el intento */
       async terminar({ metricas } = {}) {
         if (done) return done;
         const row = L.buildResultRow({ studentName: p.name, studentLastname: p.lastname, course, examId: EXAM.examId, answered: rec.answered, total: EXAM.cuantas, metricas,

@@ -21,6 +21,15 @@ async function fb(path, method = 'GET', body) {
 async function fbRetry(path) { try { return await fb(path); } catch (e) { return fb(path); } }
 const str = v => (typeof v === 'string' && v ? v : null);
 
+/* ══════════ Estado del juego: activo / inactivo, con hora de cierre opcional ══════════
+   juegos/<id>/estado = { activo: bool, hasta: ms | null }. Sin dato: activo (como antes de existir). */
+export async function getEstado() {
+  const v = await fbRetry(G + 'estado');
+  return { activo: !v || v.activo !== false, hasta: v && Number(v.hasta) > 0 ? Number(v.hasta) : null, configurado: !!v };
+}
+export const saveEstado = e => fb(G + 'estado', 'PUT', { activo: !!e.activo, hasta: e.hasta || null });
+export const estaActivo = (e, ahora = Date.now()) => !!e && e.activo && (!e.hasta || ahora < e.hasta);
+
 /* ══════════ Notas (de este juego) ══════════ */
 export async function listResults(examId) {
   const o = await fbRetry(G + 'notas/' + fbKey(examId));

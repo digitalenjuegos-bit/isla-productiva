@@ -311,8 +311,29 @@ function setTab(t) {
   document.querySelectorAll('[data-pane]').forEach(p => { p.hidden = p.dataset.pane !== t; });
   if (t === 'nominas') refreshPeriods();
 }
+/* ══════════ Estado del juego (activo / inactivo) ══════════ */
+let estado = null;
+function pintarEstado() {
+  if (!estado) return;
+  const on = Store.estaActivo(estado), hora = t => new Date(t).toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit' });
+  $('estBar').classList.toggle('on', on); $('estBar').classList.toggle('off', !on);
+  $('estTxt').textContent = on ? 'JUEGO ACTIVO' : 'JUEGO INACTIVO';
+  $('estSub').textContent = on ? (estado.hasta ? 'Los estudiantes pueden entrar hasta las ' + hora(estado.hasta) + '; después se cierra solo.' : 'Los estudiantes pueden entrar sin límite de hora. Desactívalo al terminar la clase.')
+    : (estado.activo && estado.hasta ? 'Se cerró solo (' + hora(estado.hasta) + '). ' : '') + 'Nadie puede empezar ni retomar una partida, aunque tenga el enlace. Quien ya está jugando termina su partida.';
+}
+async function cargarEstado() { try { estado = await Store.getEstado(); pintarEstado(); } catch (e) { $('estTxt').textContent = 'No se pudo leer el estado del juego'; } }
+async function cambiarEstado(activo, minutos) {
+  const nuevo = { activo, hasta: activo && minutos ? Date.now() + minutos * 60000 : null };
+  try { await Store.saveEstado(nuevo); estado = Object.assign({ configurado: true }, nuevo); pintarEstado(); toastT(activo ? 'Juego activado.' : 'Juego desactivado.'); }
+  catch (e) { toastT('No se pudo cambiar el estado: ' + e.message); }
+}
+document.querySelectorAll('#estBar [data-min]').forEach(b => b.addEventListener('click', () => cambiarEstado(true, Number(b.dataset.min))));
+$('estOff').addEventListener('click', () => cambiarEstado(false));
+setInterval(pintarEstado, 20000);
+
 async function start() {
   $('pLogin').hidden = true; $('pBody').hidden = false; $('btnLogout').hidden = false;
+  cargarEstado();
   const ada = PARAMS.get('ada'); if (ada) code = L.slugify(ada);
   await Promise.all([refreshMeta(), applyRoster()]);
   loadSettings(); loadRows();

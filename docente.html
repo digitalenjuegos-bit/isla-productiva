@@ -20,6 +20,15 @@
   </form>
 
   <div id="pBody" hidden>
+    <div class="ev-estado" id="estBar">
+      <div class="ev-estado-txt"><span class="ev-estado-luz" id="estLuz"></span><b id="estTxt">Cargando estado…</b><small id="estSub"></small></div>
+      <div class="ev-estado-btns">
+        <button class="ev-btn verde xs" data-min="45" type="button">ACTIVAR 45 MIN</button>
+        <button class="ev-btn verde xs" data-min="90" type="button">ACTIVAR 90 MIN</button>
+        <button class="ev-btn azul xs" data-min="0" type="button">ACTIVAR SIN LÍMITE</button>
+        <button class="ev-btn rojo xs" id="estOff" type="button">DESACTIVAR AHORA</button>
+      </div>
+    </div>
     <div class="ev-tabs" role="tablist">
       <button class="ev-tab on" data-tab="notas">NOTAS</button>
       <button class="ev-tab" data-tab="aiken">NUEVA ADA (AIKEN)</button>

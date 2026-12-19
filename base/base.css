@@ -184,3 +184,13 @@ body.ev-live { background: #0d1b4a; color: #fff; }
   .evf-retro { grid-template-columns: 1fr; }
   .evf-btn { font-size: 15px; }
 }
+
+/* Panel: estado del juego */
+.ev-estado { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin: 8px 0 12px; padding: 12px 14px; border-radius: 12px; border: 2px solid var(--ev-borde); background: #f6f8fd; }
+.ev-estado.on { background: #e6f7ec; border-color: #7fcf9b; } .ev-estado.off { background: #fdecec; border-color: #ef9a9a; }
+.ev-estado-txt { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.ev-estado-txt b { font-size: 16px; letter-spacing: .5px; } .ev-estado.on b { color: #14532d; } .ev-estado.off b { color: #9b1c1c; }
+.ev-estado-txt small { flex-basis: 100%; color: var(--ev-suave); font-size: 13px; }
+.ev-estado-luz { width: 14px; height: 14px; border-radius: 50%; background: #aaa; }
+.ev-estado.on .ev-estado-luz { background: #22a957; box-shadow: 0 0 0 4px rgba(34,169,87,.2); } .ev-estado.off .ev-estado-luz { background: #d33a3a; box-shadow: 0 0 0 4px rgba(211,58,58,.2); }
+.ev-estado-btns { display: flex; flex-wrap: wrap; gap: 6px; }

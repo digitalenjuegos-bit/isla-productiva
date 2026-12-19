@@ -163,6 +163,8 @@ export async function iniciarEvaluacion(opts = {}) {
   if (EXAM.blocked) { block(EXAM.error || 'No hay evaluación disponible.'); return new Promise(() => {}); }
   if (!courses.length) { block(only ? 'Tu docente habilitó el curso ' + only + ', pero no tiene nómina cargada. Avísale.' : 'Todavía no está cargada la lista de ' + (EXAM.level || 'tu curso') + (nom.period ? ' del periodo ' + nom.period : '') + '. Avísale a tu docente.'); return new Promise(() => {}); }
   if (EXAM.settings.open === false && !TEST) { block('Esta evaluación está cerrada por el docente. Ya no acepta intentos.'); return new Promise(() => {}); }
+  const MSG_INACTIVO = 'El juego no está activo en este momento. Tu docente lo activa durante la clase: cuando te avise, recarga esta página.';
+  if (!TEST) { let e = null; try { e = await Store.getEstado(); } catch (err) {} if (e && !Store.estaActivo(e)) { block(MSG_INACTIVO); return new Promise(() => {}); } }
   $('ev-courseWrap').hidden = courses.length === 1;
   if (courses.length === 1) $('ev-course').value = courses[0];
   fill();
@@ -191,6 +193,7 @@ export async function iniciarEvaluacion(opts = {}) {
       const full = $('ev-student').value; if (!full) return;
       const course = TEST ? 'PRUEBA' : selectedCourse();
       $('ev-start').disabled = true; $('ev-start').textContent = 'VERIFICANDO…';
+      if (!TEST) { let e = null; try { e = await Store.getEstado(); } catch (err) {} if (e && !Store.estaActivo(e)) { block(MSG_INACTIVO); $('ev-start').textContent = 'COMENZAR'; return; } }
       const res = await attempt(full, course);
       $('ev-start').textContent = 'COMENZAR'; $('ev-start').disabled = false;
       if (res.offline) msg('No se pudo verificar el servidor, pero puedes continuar. Tu resultado se enviará solo cuando vuelva el internet.', true);

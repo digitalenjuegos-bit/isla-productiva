@@ -499,7 +499,8 @@ async function finalizar() {
   P.guardar(sesion.estudiante, perfil, sesion.prueba);   /* antes de enviar la nota, por si se cierra la pestaña */
   const res = await sesion.terminar({ metricas: { valor: ev.valor, timeMs: Math.round(st.tiempoMs), nivel: ahora.n } });
   $('juego').hidden = true; renderer.setAnimationLoop(null);
-  sesion.mostrarResumen($('final'), res);
+  const proy = ev.estado.filter(x => x.ok).map(x => x.p.nombre);
+  sesion.mostrarResumen($('final'), res, { extras: [['Valor de la isla', ev.valor], ['Proyectos completos', proy.length ? proy.join(', ') : 'Ninguno'], ['Tiempo', fmt(st.tiempoMs)], ['Nivel', ahora.n]] });
   const big = $('final').querySelector('.ev-big');
   if (big) big.insertAdjacentElement('afterend', el('p', null, 'Valor de tu isla: ' + ev.valor + (ev.estado.some(x => x.ok) ? ' (proyectos completos: ' + ev.estado.filter(x => x.ok).map(x => x.p.nombre).join(', ') + ')' : '') + ' · Tiempo ' + fmt(st.tiempoMs)));
   if (res.guardado === 'ok') mostrarPuesto(res.fila);

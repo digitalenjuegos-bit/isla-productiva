@@ -101,3 +101,14 @@ body.ev-live { background: #0d1b4a; color: #fff; }
 .lv-pos { font-size: 1.2em; } .lv-m { font-variant-numeric: tabular-nums; }
 .lv-empty, .lv-more { text-align: center; color: #b8c6ff; padding: 20px; }
 .ev-live select { color: var(--ev-texto); }
+
+/* Pantalla final: retroalimentación */
+.ev-frase { font-weight: 700; margin: 6px 0 10px; }
+.ev-retro { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; text-align: left; margin: 0 0 12px; }
+.ev-retro > div { border-radius: 12px; padding: 10px 12px; }
+.ev-retro h3 { margin: 0 0 6px; font-size: 14px; letter-spacing: .02em; }
+.ev-retro ul { margin: 0; padding-left: 18px; font-size: 14px; line-height: 1.4; }
+.ev-retro-bien { background: #eaf7ef; border: 2px solid #9fd8b4; } .ev-retro-bien h3 { color: #217a45; }
+.ev-retro-mejorar { background: #fdeeed; border: 2px solid #f0b3ad; } .ev-retro-mejorar h3 { color: #b3261e; }
+#ev-pdf { margin: 0 auto 10px; display: block; }
+@media (max-width: 620px) { .ev-retro { grid-template-columns: 1fr; } }

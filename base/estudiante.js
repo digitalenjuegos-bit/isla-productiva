@@ -22,6 +22,7 @@ import * as Store from './store.js';
 import { resolveExam } from './exam.js';
 import { loadNomina } from './nomina.js';
 import { keyOk, sessionOk, sessionKey, setSessionKey } from './clave.js';
+import { textosRetro, descargarPDF } from './retro.js';
 
 const $ = id => document.getElementById(id);
 const esc = L.escapeHtml;
@@ -255,14 +256,27 @@ export async function iniciarEvaluacion(opts = {}) {
         saveNow = () => {};
         done = out; return out;
       },
-      mostrarResumen(el, r) {
-        el.innerHTML = '<div class="ev-card ev-final"><h2>' + (r.nota >= 7 ? '¡MUY BIEN!' : 'TERMINASTE') + '</h2>' +
+      /* Pantalla final: nota, qué hizo bien, qué mejorar, PDF descargable y revisión.
+         opciones.extras = [[etiqueta, valor], …] con datos propios del juego (altura, tiempo…) para el PDF */
+      mostrarResumen(el, r, opciones = {}) {
+        const t = textosRetro(r);
+        el.innerHTML = '<div class="ev-card ev-final"><h2>' + esc(t.titulo) + '</h2>' +
           '<p class="ev-big">' + r.nota.toFixed(1) + ' <small>/ 10</small></p><p>' + r.correctas + ' de ' + r.total + ' aciertos</p>' +
           '<p class="ev-save ' + esc(r.guardado) + '">' + esc(r.mensaje) + '</p>' +
+          '<p class="ev-frase">' + esc(t.frase) + '</p>' +
+          '<div class="ev-retro"><div class="ev-retro-bien"><h3>Lo que hiciste bien</h3><ul>' + t.hiciste.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul></div>' +
+          '<div class="ev-retro-mejorar"><h3>Lo que debes mejorar</h3><ul>' + t.mejorar.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul></div></div>' +
+          '<button class="ev-btn verde" id="ev-pdf" type="button">📄 DESCARGAR MI RETROALIMENTACIÓN (PDF)</button>' +
           '<details class="ev-review"><summary>VER REVISIÓN DE RESPUESTAS</summary>' + r.respondidas.slice().sort((a, b) => a.pos - b.pos).map((a, i) =>
             '<div class="ev-rq ' + (a.ok ? 'ok' : 'bad') + '"><b>' + (i + 1) + '. ' + esc(a.q) + '</b><div>Tu respuesta: ' + esc(a.options[a.selectedIdx] ?? '—') + (a.ok ? ' ✔' : ' ✘') + '</div>' +
             (a.ok ? '' : '<div>Correcta: ' + esc(a.options[a.correctIdx]) + '</div>') + (preguntas[a.pos] && preguntas[a.pos].explanation ? '<div class="ev-exp">' + L.renderExplanation(preguntas[a.pos].explanation) + '</div>' : '') + '</div>').join('') +
           '</details><button class="ev-btn azul" id="ev-home">VOLVER AL INICIO</button></div>';
+        el.querySelector('#ev-pdf').addEventListener('click', async ev => {
+          const b = ev.currentTarget, txt = b.textContent; b.disabled = true; b.textContent = 'Preparando el PDF…';
+          try { await descargarPDF(r, { estudiante: { nombre: p.name, apellido: p.lastname, curso: course }, examen: { titulo: EXAM.title }, preguntas, extras: opciones.extras || [], prueba: TEST }); b.textContent = '✔ PDF descargado'; }
+          catch (e) { b.textContent = 'No se pudo crear el PDF. Inténtalo de nuevo.'; }
+          setTimeout(() => { b.disabled = false; b.textContent = txt; }, 3000);
+        });
         el.querySelector('#ev-home').addEventListener('click', () => { location.href = location.pathname + location.search.replace(/([?&])prueba=1&?/, '$1').replace(/[?&]$/, ''); });
       }
     };

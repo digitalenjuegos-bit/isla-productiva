@@ -128,11 +128,11 @@ export async function iniciarEvaluacion(opts = {}) {
   const msg = (html, warn) => { $('ev-msg').innerHTML = html; $('ev-msg').className = 'ev-msg show ' + (warn ? 'warn' : 'err'); };
   const block = text => { msg(esc(text)); $('ev-start').disabled = true; $('ev-start').dataset.closed = '1'; $('ev-hint').hidden = true; $('ev-courseWrap').hidden = true; $('ev-student').closest('label').hidden = true; };
 
-  /* Cursos: el del enlace (?curso=2BGU, 1BGU-B) o el habilitado en el panel; si no, los del nivel del tema */
+  /* Cursos: el del enlace (?curso=2BGU, 1BGU-B) o el habilitado en el panel; si no, todos los cursos de la nómina */
   const norm = x => String(x).toUpperCase().replace(/[^0-9A-Z]/g, '');
   const rawCourse = PARAMS.get('curso');
   const only = rawCourse ? (Object.keys(ROSTER).find(c => norm(c) === norm(rawCourse)) || rawCourse.toUpperCase()) : nom.activeCourse;
-  const courses = TEST ? ['DOCENTE'] : only ? (ROSTER[only] ? [only] : []) : Object.keys(ROSTER).filter(c => !EXAM.level || c.indexOf(EXAM.level) === 0);
+  const courses = TEST ? ['DOCENTE'] : only ? (ROSTER[only] ? [only] : []) : Object.keys(ROSTER).sort((a, b) => a.localeCompare(b, 'es', { numeric: true }));   /* sin curso habilitado: todos los niveles */
   const lists = TEST ? { DOCENTE: [TEST_NAME] } : ROSTER;
   $('ev-course').innerHTML = (courses.length > 1 ? '<option value="">Todos</option>' : '') + courses.map(c => '<option>' + esc(c) + '</option>').join('');
   const fill = () => {
@@ -161,7 +161,7 @@ export async function iniciarEvaluacion(opts = {}) {
   $('ev-hint').textContent = 'Elige tu nombre para empezar';
 
   if (EXAM.blocked) { block(EXAM.error || 'No hay evaluación disponible.'); return new Promise(() => {}); }
-  if (!courses.length) { block(only ? 'Tu docente habilitó el curso ' + only + ', pero no tiene nómina cargada. Avísale.' : 'Todavía no está cargada la lista de ' + (EXAM.level || 'tu curso') + (nom.period ? ' del periodo ' + nom.period : '') + '. Avísale a tu docente.'); return new Promise(() => {}); }
+  if (!courses.length) { block(only ? 'Tu docente habilitó el curso ' + only + ', pero no tiene nómina cargada. Avísale.' : 'Todavía no hay nóminas cargadas' + (nom.period ? ' para el periodo ' + nom.period : '') + '. Avísale a tu docente.'); return new Promise(() => {}); }
   if (EXAM.settings.open === false && !TEST) { block('Esta evaluación está cerrada por el docente. Ya no acepta intentos.'); return new Promise(() => {}); }
   const MSG_INACTIVO = 'El juego no está activo en este momento. Tu docente lo activa durante la clase: cuando te avise, recarga esta página.';
   if (!TEST) { let e = null; try { e = await Store.getEstado(); } catch (err) {} if (e && !Store.estaActivo(e)) { block(MSG_INACTIVO); return new Promise(() => {}); } }

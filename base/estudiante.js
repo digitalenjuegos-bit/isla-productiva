@@ -87,8 +87,14 @@ export function instalarAccesoDocente() {
     if (!(await keyOk(k))) { $('ev-tkErr').textContent = 'Clave incorrecta.'; $('ev-tkKey').select(); return; }
     setSessionKey(k); menu();
   });
-  $('ev-tkPanel').addEventListener('click', () => { const q = examParam(new URLSearchParams()); window.open('docente.html' + (q.toString() ? '?' + q : ''), 'eco-docente-' + JUEGO.id, 'width=1180,height=860'); });
-  $('ev-tkLive').addEventListener('click', () => { const q = examParam(new URLSearchParams()); window.open('ranking.html' + (q.toString() ? '?' + q : ''), 'eco-ranking-' + JUEGO.id); });
+  /* Siempre una pestaña nueva y visible. Antes se reutilizaba una ventana con nombre fijo: si ya existía,
+     el panel se abría escondido detrás y parecía que el botón no hacía nada. Si el navegador bloquea la
+     ventana emergente, se abre en esta misma pestaña. */
+  const abrirPagina = pagina => { const q = examParam(new URLSearchParams()), url = pagina + (q.toString() ? '?' + q : '');
+    let w = null; try { w = window.open(url, '_blank'); } catch (e) {}
+    if (w) { try { w.focus(); } catch (e) {} } else { try { saveNow(); } catch (e) {} location.href = url; } };
+  $('ev-tkPanel').addEventListener('click', () => abrirPagina('docente.html'));
+  $('ev-tkLive').addEventListener('click', () => abrirPagina('ranking.html'));
   $('ev-tkTest').addEventListener('click', () => { const q = examParam(new URLSearchParams()); q.set('prueba', '1'); location.href = location.pathname + '?' + q; });
   $('ev-tkExit').addEventListener('click', () => { try { saveNow(); } catch (e) {} location.reload(); });
   document.addEventListener('keydown', e => {

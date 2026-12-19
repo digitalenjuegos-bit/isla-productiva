@@ -333,7 +333,7 @@ $('activeCourse').addEventListener('change', async function () {
 $('btnCopyGameLink').addEventListener('click', function () { const c = $('activeCourse').value; copy(gameBaseUrl() + (c ? '?curso=' + encodeURIComponent(c.replace(/\s+/g, '-')) : ''), this); });
 $('btnCopyExamLink').addEventListener('click', function () { if (code) copy(shortLink(code), this); });
 $('btnTest').addEventListener('click', () => { const q = withDb(new URLSearchParams({ ada: code, prueba: '1' })); window.open(gameBaseUrl() + '?' + q, '_blank'); });
-$('btnLive').addEventListener('click', () => { const q = withDb(new URLSearchParams({ ada: code })); window.open(gameBaseUrl() + 'ranking.html?' + q, 'eco-ranking-' + JUEGO.id); });
+$('btnLive').addEventListener('click', () => { const q = withDb(new URLSearchParams({ ada: code })); window.open(gameBaseUrl() + 'ranking.html?' + q, '_blank'); });
 ['setRanking', 'setOpen', 'setQuestions'].forEach(id => $(id).addEventListener('change', saveSettings));
 $('btnEditBank').addEventListener('click', editBank);
 $('btnForget').addEventListener('click', forgetExam);

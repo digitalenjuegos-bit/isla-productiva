@@ -10,6 +10,8 @@ import { JUEGO } from './config.js';
 const EQUIV = { '−': '-', '×': 'x', '÷': '/', '≤': '<=', '≥': '>=', '≠': '!=', '≈': '~', '→': '->', '←': '<-', '↑': 'sube', '↓': 'baja', '⇒': '=>', '∆': 'Δ', 'Δ': 'Delta ', '√': 'raíz de ', '∞': 'infinito', '✔': '', '✘': '', '✖': '' };
 const WIN = '€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ';
 const pdfTxt = t => [...t].map(c => EQUIV[c] ?? (c.charCodeAt(0) < 256 || WIN.includes(c) ? c : '')).join('');
+const orden = a => a.pos ?? a.qi ?? 0;
+const ordenadas = r => r.respondidas.slice().sort((a, b) => orden(a) - orden(b));
 const limpio = t => pdfTxt(String(t ?? '').replace(/\*\*/g, '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim()).replace(/\s+/g, ' ').trim();
 const lista = arr => arr.length <= 1 ? arr.join('') : arr.slice(0, -1).join(', ') + ' y ' + arr[arr.length - 1];
 
@@ -23,7 +25,7 @@ function banda(nota) {
 
 /* Textos de «lo que hiciste bien» y «lo que debes mejorar», a partir de las respuestas */
 export function textosRetro(r) {
-  const res = r.respondidas.slice().sort((a, b) => a.pos - b.pos);
+  const res = ordenadas(r);
   const bien = res.filter(a => a.ok), mal = res.filter(a => !a.ok);
   let racha = 0, mejor = 0; res.forEach(a => { racha = a.ok ? racha + 1 : 0; mejor = Math.max(mejor, racha); });
   /* Subtemas, si el banco los trae */
@@ -81,7 +83,7 @@ export async function descargarPDF(r, datos) {
   /* Encabezado */
   doc.setFillColor(...azul); doc.rect(0, 0, W, 30, 'F');
   doc.setTextColor(255, 255, 255); doc.setFont('helvetica', 'bold'); doc.setFontSize(18); doc.text('Retroalimentación', M, 13);
-  doc.setFont('helvetica', 'normal'); doc.setFontSize(11); doc.text(limpio(JUEGO.titulo + ' · ' + (datos.examen.titulo || JUEGO.subtitulo || '')), M, 21);
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(11); doc.text(limpio((datos.juego || JUEGO.titulo) + ' · ' + (datos.examen.titulo || JUEGO.subtitulo || '')), M, 21);
   y = 40;
 
   /* Datos del estudiante y nota */
@@ -105,8 +107,8 @@ export async function descargarPDF(r, datos) {
   titulo('Lo que debes mejorar', rojo); t.mejorar.forEach(x => parrafo('•  ' + x, { sangria: 2 }));
 
   /* Preguntas */
-  const expl = a => { const v = datos.preguntas && datos.preguntas[a.pos]; return v && v.explanation ? limpio(v.explanation) : ''; };
-  const numero = a => r.respondidas.slice().sort((p, q) => p.pos - q.pos).indexOf(a) + 1;
+  const expl = a => { const v = datos.preguntas && datos.preguntas[a.pos]; return limpio((v && v.explanation) || a.explanation || ''); };
+  const lista0 = ordenadas(r), numero = a => lista0.indexOf(a) + 1;
   if (t.mal.length) {
     titulo('Preguntas que fallaste (' + t.mal.length + ')', rojo);
     t.mal.forEach(a => {
@@ -136,7 +138,7 @@ export async function descargarPDF(r, datos) {
     doc.text('Documento generado desde el juego. La nota oficial es la que registra tu docente.', M, 290);
     doc.text('Página ' + i + ' de ' + n, W - M, 290, { align: 'right' });
   }
-  const nombreArchivo = ('Retroalimentacion_' + (e.apellido || '') + '_' + (e.nombre || '') + '_' + (datos.examen.titulo || JUEGO.id))
+  const nombreArchivo = ('Retroalimentacion_' + (e.apellido || '') + '_' + (e.nombre || '') + '_' + (datos.examen.titulo || datos.juego || JUEGO.id))
     .normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 90) + '.pdf';
   doc.save(nombreArchivo);
   return nombreArchivo;

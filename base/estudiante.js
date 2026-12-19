@@ -256,21 +256,36 @@ export async function iniciarEvaluacion(opts = {}) {
         saveNow = () => {};
         done = out; return out;
       },
-      /* Pantalla final: nota, qué hizo bien, qué mejorar, PDF descargable y revisión.
-         opciones.extras = [[etiqueta, valor], …] con datos propios del juego (altura, tiempo…) para el PDF */
+      /* Pantalla final (diseño del kart): trofeo, título, nota, 4 datos, guardado, retroalimentación, PDF y botones.
+         opciones = { titulo, subtitulo, datos: [[valor, etiqueta], …] (hasta 3, además de los aciertos),
+                      extras: [[etiqueta, valor], …] (van al PDF) }. Los colores salen de las variables --evf-* de cada juego. */
       mostrarResumen(el, r, opciones = {}) {
         const t = textosRetro(r);
-        el.innerHTML = '<div class="ev-card ev-final"><h2>' + esc(t.titulo) + '</h2>' +
-          '<p class="ev-big">' + r.nota.toFixed(1) + ' <small>/ 10</small></p><p>' + r.correctas + ' de ' + r.total + ' aciertos</p>' +
-          '<p class="ev-save ' + esc(r.guardado) + '">' + esc(r.mensaje) + '</p>' +
-          '<p class="ev-frase">' + esc(t.frase) + '</p>' +
-          '<div class="ev-retro"><div class="ev-retro-bien"><h3>Lo que hiciste bien</h3><ul>' + t.hiciste.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul></div>' +
-          '<div class="ev-retro-mejorar"><h3>Lo que debes mejorar</h3><ul>' + t.mejorar.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul></div></div>' +
-          '<button class="ev-btn verde" id="ev-pdf" type="button">📄 DESCARGAR MI RETROALIMENTACIÓN (PDF)</button>' +
-          '<details class="ev-review"><summary>VER REVISIÓN DE RESPUESTAS</summary>' + r.respondidas.slice().sort((a, b) => a.pos - b.pos).map((a, i) =>
-            '<div class="ev-rq ' + (a.ok ? 'ok' : 'bad') + '"><b>' + (i + 1) + '. ' + esc(a.q) + '</b><div>Tu respuesta: ' + esc(a.options[a.selectedIdx] ?? '—') + (a.ok ? ' ✔' : ' ✘') + '</div>' +
+        if (!document.getElementById('evf-fuente')) { const f = document.createElement('link'); f.id = 'evf-fuente'; f.rel = 'stylesheet'; f.href = 'https://fonts.googleapis.com/css2?family=Nunito:ital,wght@0,700;0,800;0,900;1,800;1,900&display=swap'; document.head.append(f); }
+        el.classList.add('evf');
+        const datos = [[r.correctas + '/' + r.total, 'Aciertos'], ...(opciones.datos || []).slice(0, 3)];
+        const nota = r.nota.toFixed(1);
+        el.innerHTML = '<div class="ev-card ev-final evf-card">' +
+          '<div class="evf-trofeo" aria-hidden="true"><div class="evf-copa"></div><div class="evf-pie"></div></div>' +
+          '<h2 class="evf-titulo">' + esc(opciones.titulo || t.titulo) + '</h2>' +
+          (opciones.subtitulo ? '<p class="evf-sub">' + esc(opciones.subtitulo) + '</p>' : '') +
+          '<div class="evf-fila"><div class="evf-nota" aria-label="Tu nota"><span class="evf-nota-l">TU NOTA</span><span class="evf-nota-n ev-big">' + nota + '</span><span class="evf-nota-d">/ 10</span></div>' +
+          '<div class="evf-datos">' + datos.map(([v, l]) => '<div class="evf-dato"><span class="evf-v">' + esc(String(v)) + '</span><span class="evf-l">' + esc(String(l).toUpperCase()) + '</span></div>').join('') + '</div></div>' +
+          '<p class="ev-save evf-save ' + esc(r.guardado) + '">' + esc(r.mensaje) + '</p>' +
+          '<p class="evf-frase">' + esc(t.frase) + '</p>' +
+          '<div class="evf-retro"><div class="evf-bien"><h3>Lo que hiciste bien</h3><ul>' + t.hiciste.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul></div>' +
+          '<div class="evf-mejorar"><h3>Lo que debes mejorar</h3><ul>' + t.mejorar.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul></div></div>' +
+          '<button class="evf-btn verde evf-pdf" id="ev-pdf" type="button">📄 DESCARGAR MI RETROALIMENTACIÓN (PDF)</button>' +
+          '<div class="evf-acciones"><button class="evf-btn azul" id="ev-rev" type="button" aria-expanded="false">VER REVISIÓN DE RESPUESTAS</button>' +
+          '<button class="evf-btn blanco" id="ev-home" type="button">VOLVER AL INICIO</button></div>' +
+          '<div class="evf-revision" id="ev-revbox" hidden>' + r.respondidas.slice().sort((a, b) => a.pos - b.pos).map((a, i) =>
+            '<div class="ev-rq ' + (a.ok ? 'ok' : 'bad') + '"><b>' + (a.ok ? '✔ ' : '✖ ') + (i + 1) + '. ' + esc(a.q) + '</b><div>Tu respuesta: ' + esc(a.options[a.selectedIdx] ?? '—') + '</div>' +
             (a.ok ? '' : '<div>Correcta: ' + esc(a.options[a.correctIdx]) + '</div>') + (preguntas[a.pos] && preguntas[a.pos].explanation ? '<div class="ev-exp">' + L.renderExplanation(preguntas[a.pos].explanation) + '</div>' : '') + '</div>').join('') +
-          '</details><button class="ev-btn azul" id="ev-home">VOLVER AL INICIO</button></div>';
+          '</div></div>';
+        el.querySelector('#ev-rev').addEventListener('click', ev => {
+          const box = el.querySelector('#ev-revbox'), abrir = box.hidden; box.hidden = !abrir;
+          ev.currentTarget.textContent = abrir ? 'OCULTAR REVISIÓN' : 'VER REVISIÓN DE RESPUESTAS'; ev.currentTarget.setAttribute('aria-expanded', String(abrir));
+        });
         el.querySelector('#ev-pdf').addEventListener('click', async ev => {
           const b = ev.currentTarget, txt = b.textContent; b.disabled = true; b.textContent = 'Preparando el PDF…';
           try { await descargarPDF(r, { estudiante: { nombre: p.name, apellido: p.lastname, curso: course }, examen: { titulo: EXAM.title }, preguntas, extras: opciones.extras || [], prueba: TEST }); b.textContent = '✔ PDF descargado'; }

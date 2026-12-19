@@ -500,11 +500,10 @@ async function finalizar() {
   const res = await sesion.terminar({ metricas: { valor: ev.valor, timeMs: Math.round(st.tiempoMs), nivel: ahora.n } });
   $('juego').hidden = true; renderer.setAnimationLoop(null);
   const proy = ev.estado.filter(x => x.ok).map(x => x.p.nombre);
-  sesion.mostrarResumen($('final'), res, { extras: [['Valor de la isla', ev.valor], ['Proyectos completos', proy.length ? proy.join(', ') : 'Ninguno'], ['Tiempo', fmt(st.tiempoMs)], ['Nivel', ahora.n]] });
-  const big = $('final').querySelector('.ev-big');
-  if (big) big.insertAdjacentElement('afterend', el('p', null, 'Valor de tu isla: ' + ev.valor + (ev.estado.some(x => x.ok) ? ' (proyectos completos: ' + ev.estado.filter(x => x.ok).map(x => x.p.nombre).join(', ') + ')' : '') + ' · Tiempo ' + fmt(st.tiempoMs)));
+  sesion.mostrarResumen($('final'), res, { titulo: proy.length ? '¡ISLA CONSTRUIDA!' : 'ISLA TERMINADA', subtitulo: proy.length ? 'Proyectos completos: ' + proy.join(', ') + '.' : 'Respondiste las preguntas y construiste tu isla.',
+    datos: [[ev.valor, 'Valor de la isla'], [fmt(st.tiempoMs).split('.')[0], 'Tiempo'], [ahora.n, 'Nivel']], extras: [['Valor de la isla', ev.valor], ['Proyectos completos', proy.length ? proy.join(', ') : 'Ninguno'], ['Tiempo', fmt(st.tiempoMs)], ['Nivel', ahora.n]] });
   if (res.guardado === 'ok') mostrarPuesto(res.fila);
-  const libre = el('button', 'ev-btn verde ip-libre-btn', '🏝 SEGUIR CONSTRUYENDO (SIN NOTA)'); libre.type = 'button';
+  const libre = el('button', 'evf-btn amarillo ip-libre-btn', '🏝 SEGUIR CONSTRUYENDO (SIN NOTA)'); libre.type = 'button';
   libre.addEventListener('click', entrarLibre);
   $('final').querySelector('#ev-home')?.insertAdjacentElement('beforebegin', libre);
   mostrarConstructor(ev.valor, antes, ahora);

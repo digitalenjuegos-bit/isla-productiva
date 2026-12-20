@@ -10,6 +10,7 @@
    Ranking: aciertos (ocultos), luego mayor valor, luego menor tiempo.
    ══════════════════════════════════════════════════════════════════════════ */
 import * as THREE from 'three';
+import { crearVelocidad } from '../base/velocidad.js';
 import { iniciarEvaluacion } from '../base/estudiante.js';
 import { JUEGO, LS } from '../base/config.js';
 import { entrarSala, cuentaAtras, avisoCerrada, vigilarCierre } from '../base/sala.js';
@@ -133,6 +134,7 @@ const st = Object.assign({ fase: 'pregunta', qPos: null, inv: { madera: 4, piedr
   pos: [C + 0.5, M.SUELO + 0.01, C + 0.5], yaw: 0, pitch: -0.25 }, sesion.estadoGuardado || {});
 let terminado = false, cerrada = false;   /* cerrada: el docente cerró la sala */
 const guardar = () => { if (!terminado) sesion.guardarEstado(st); };
+const ritmo = crearVelocidad({ sesion, st, guardar });   /* solo para el ranking, nunca para la nota */
 let matSel = 'madera', modo = 'romper';
 
 /* Perfil del constructor (experiencia y apariencia, de una ADA a otra) */
@@ -450,11 +452,11 @@ function siguiente() {
   st.fase = 'pregunta'; st.qPos = p.pos; guardarPos(); guardar();
   const ops = el('div', 'ip-ops');
   const botones = p.options.map((o, i) => { const b = el('button', 'ip-op', 'ABCD'[i] + '.  ' + o); b.type = 'button'; b.addEventListener('click', () => responder(p, i, botones)); ops.append(b); return b; });
-  abrir(el('h2', null, 'PREGUNTA ' + (respondidas.size + 1) + ' DE ' + sesion.preguntas.length), el('p', 'ip-q', p.q), ops);
+  abrir(ritmo.reloj(p.pos), el('h2', null, 'PREGUNTA ' + (respondidas.size + 1) + ' DE ' + sesion.preguntas.length), el('p', 'ip-q', p.q), ops);
 }
 function responder(p, i, botones) {
   if (cerrada || respondidas.has(p.pos)) return;
-  const r = sesion.responder(p.pos, i);
+  const r = ritmo.contar(() => sesion.responder(p.pos, i));
   respondidas.add(p.pos); st.fase = 'lote'; st.loteOk = r.ok; guardar();
   (r.ok ? sonar.acierto : sonar.fallo)();
   botones.forEach((b, k) => { b.disabled = true; if (k === r.correctaIdx) b.classList.add('ok'); else if (k === i) b.classList.add('bad'); });
@@ -505,7 +507,7 @@ function iniciarSala() {
     tablero.quitar(); if (terminado) return;
     $('ipAjCapa').hidden = true;
     if (respondidas.size >= sesion.preguntas.length) { finalizar(); return; }
-    guardarPos(); guardar(); cerrada = true; cerrar(); teclas.clear(); mantener = null;
+    ritmo.interrumpir(); guardarPos(); guardar(); cerrada = true; cerrar(); teclas.clear(); mantener = null;
     if (document.pointerLockElement) document.exitPointerLock();
     renderer.setAnimationLoop(null);
     avisoCerrada(textoCerrada(respondidas.size, sesion.preguntas.length));
@@ -522,12 +524,12 @@ async function finalizar() {
   if (!st.xpDada) { perfil.xp += ev.valor; perfil.partidas = (perfil.partidas || 0) + 1; st.xpDada = true; sesion.guardarEstado(st); }   /* nunca se suma dos veces */
   const ahora = P.nivelDe(perfil.xp);
   P.guardar(sesion.estudiante, perfil, sesion.prueba);   /* antes de enviar la nota, por si se cierra la pestaña */
-  const res = await sesion.terminar({ metricas: { valor: ev.valor, timeMs: Math.round(st.tiempoMs), nivel: ahora.n } });
+  const res = await sesion.terminar({ metricas: { ...ritmo.metrica(), valor: ev.valor, timeMs: Math.round(st.tiempoMs), nivel: ahora.n } });
   if (tablero) tablero.quitar();
   $('juego').hidden = true; renderer.setAnimationLoop(null);
   const proy = ev.estado.filter(x => x.ok).map(x => x.p.nombre);
   sesion.mostrarResumen($('final'), res, { titulo: proy.length ? '¡ISLA CONSTRUIDA!' : 'ISLA TERMINADA', subtitulo: proy.length ? 'Proyectos completos: ' + proy.join(', ') + '.' : 'Respondiste las preguntas y construiste tu isla.',
-    datos: [[ev.valor, 'Valor de la isla'], [fmt(st.tiempoMs).split('.')[0], 'Tiempo'], [ahora.n, 'Nivel']], extras: [['Valor de la isla', ev.valor], ['Proyectos completos', proy.length ? proy.join(', ') : 'Ninguno'], ['Tiempo', fmt(st.tiempoMs)], ['Nivel', ahora.n]] });
+    datos: [[ev.valor, 'Valor de la isla'], ritmo.activa ? [ritmo.texto(), 'Tiempo de respuesta'] : [fmt(st.tiempoMs).split('.')[0], 'Tiempo'], [ahora.n, 'Nivel']], extras: [...(ritmo.activa ? [['Tiempo de respuesta (aciertos)', ritmo.texto()]] : []), ['Valor de la isla', ev.valor], ['Proyectos completos', proy.length ? proy.join(', ') : 'Ninguno'], ['Tiempo de juego', fmt(st.tiempoMs)], ['Nivel', ahora.n]] });
   if (res.guardado === 'ok') mostrarPuesto(res.fila);
   const libre = el('button', 'evf-btn amarillo ip-libre-btn', '🏝 SEGUIR CONSTRUYENDO (SIN NOTA)'); libre.type = 'button';
   libre.addEventListener('click', entrarLibre);
@@ -540,7 +542,7 @@ async function finalizar() {
 /* Tu puesto en el ranking de esta ADA (solo el propio; el ranking proyectado muestra el top 10) */
 async function mostrarPuesto(fila) {
   try {
-    const lista = L.rankRows(await Store.listResults(fila.exam_id), JUEGO.metricas || []);
+    const lista = L.rankRows(await Store.listResults(fila.exam_id), L.metricasDe(JUEGO.metricas, sesion.ajustes));
     const yo = lista.find(x => L.studentKeyOf(x.row) === L.studentKeyOf(fila));
     if (!yo) return;
     $('final').querySelector('.ev-save')?.insertAdjacentElement('afterend', el('p', 'ip-puesto', 'Tu puesto en esta ADA: ' + yo.pos + ' de ' + lista.length));

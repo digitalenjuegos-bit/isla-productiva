@@ -158,11 +158,14 @@ export function metricOf(r, clave) {
   const v = Number(r && r.answers && r.answers.metricas && r.answers.metricas[clave]);
   return Number.isFinite(v) ? v : null;
 }
+/* Velocidad de respuesta: el docente puede no contarla en una ADA (ajuste «velocidad» = 'no') */
+export const velocidadCuenta = ajustes => !(ajustes && ajustes.velocidad === 'no');
+export const metricasDe = (metricas, ajustes) => (metricas || []).filter(m => m.clave !== 'respuesta' || velocidadCuenta(ajustes));
 export function rankRows(rows, metricas = []) {
   const list = (rows || []).filter(isCompletedRow).map(r => ({ row: r, name: shortName(r), course: r.course || '', grade: Number(r.grade || 0),
     m: Object.fromEntries(metricas.map(x => [x.clave, metricOf(r, x.clave)])) }));
   const key = (x, met) => { const v = x.m[met.clave]; if (v == null) return Infinity; return met.orden === 'desc' ? -v : v; };
-  const cmp = (a, b) => (b.grade - a.grade) || metricas.reduce((d, met) => d || (key(a, met) - key(b, met)), 0);
+  const cmp = (a, b) => (b.grade - a.grade) || metricas.reduce((d, met) => { if (d) return d; const x = key(a, met), y = key(b, met); return x === y ? 0 : x - y; }, 0);   /* sin dato en ambos: empate, no NaN */
   list.sort((a, b) => cmp(a, b) || a.name.localeCompare(b.name));
   let prev = null;
   list.forEach((x, i) => { x.pos = prev && cmp(prev, x) === 0 ? prev.pos : i + 1; prev = x; });

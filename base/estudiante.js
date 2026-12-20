@@ -235,7 +235,8 @@ export async function iniciarEvaluacion(opts = {}) {
         (segundo ? '<li>En tu primer intento sacaste <b>' + I.fmtNota(I.nota1(res.base)) + '</b>. Si ahora sacas más, tu nota final será el <b>promedio</b> de los dos; si no, se queda la primera. Nunca baja.</li>'
           : EXAM.settings.segundo !== false ? '<li>Si sacas menos de <b>' + I.NOTA_MINIMA + '</b>, podrás hacer <b>un segundo intento</b>, que se promedia con el primero si lo mejoras.</li>' : '<li>Tienes <b>un solo intento</b>.</li>') +
         '<li>Si se cierra la página, vuelve a entrar con tu nombre y continúas donde ibas, también desde otro equipo. Empezar de nuevo no es posible.</li>' +
-        '<li>' + (segundo ? 'El ranking cuenta solo tu primer intento.</li><li>' : '') + 'En el ranking gana quien acierta más; entre empates, ' + JUEGO.metricas.map(m => esc(m.etiqueta.toLowerCase())).join(' y luego ') + '. Tu nota no se muestra a tus compañeros.</li>' +
+        '<li>' + (segundo ? 'El ranking cuenta solo tu primer intento.</li><li>' : '') + 'En el ranking gana quien acierta más; entre empates, ' + L.metricasDe(JUEGO.metricas, EXAM.settings).map(m => esc(m.etiqueta.toLowerCase())).join(' y luego ') + '. Tu nota no se muestra a tus compañeros.</li>' +
+        (JUEGO.metricas.some(m => m.clave === 'respuesta') ? '<li>Tu nota depende solo de tus aciertos: demorarte en responder <b>no te quita puntos</b>.' + (L.velocidadCuenta(EXAM.settings) ? ' Tu rapidez al acertar solo cuenta para el ranking.' : '') + '</li>' : '') +
         (opts.reglasExtra ? '<li>' + opts.reglasExtra + '</li>' : '') + '</ul>' +
         '<label class="ev-check"><input type="checkbox" id="ev-ok"> Entendí las reglas</label>' +
         '<div class="ev-row"><button class="ev-btn gris" id="ev-no">VOLVER</button><button class="ev-btn verde" id="ev-yes" disabled>¡A JUGAR!</button></div></div>';

@@ -12,7 +12,8 @@ import { sha256, keyOk, sessionOk, setSessionKey } from './clave.js';
 const $ = id => document.getElementById(id);
 const esc = L.escapeHtml;
 const PARAMS = new URLSearchParams(location.search);
-const MET = JUEGO.metricas || [];
+let MET = JUEGO.metricas || [];   /* cambia con el ajuste «velocidad» de la ADA abierta */
+function usarAjustes(st) { const m = L.metricasDe(JUEGO.metricas, st), cambio = m.length !== MET.length; MET = m; if (cambio) renderRows(); }
 let banks = [], code = '', rows = [], activeCode = null, activeCourse = null;
 let ROSTER = {}, PERIOD = '';
 
@@ -87,6 +88,7 @@ async function loadSettings() {
   $('setQuestions').placeholder = 'todas (' + max + ')'; $('setQuestions').max = String(max);
   try {
     const st = await Store.getSettings(examId());
+    usarAjustes(st);
     $('setRanking').value = st.ranking === 'off' ? 'off' : 'visible';
     $('setOpen').value = st.open === false ? '0' : '1';
     $('setSegundo').value = st.segundo === false ? '0' : '1';
@@ -99,7 +101,7 @@ async function saveSettings() {
   const st = { ranking: $('setRanking').value, open: $('setOpen').value === '1', segundo: $('setSegundo').value === '1', questions: Number($('setQuestions').value) || null };
   $('setExtra').querySelectorAll('[data-extra]').forEach(s => { st[s.dataset.extra] = s.value; });
   $('setSaved').textContent = 'Guardando…';
-  try { await Store.saveSettings(examId(), st); $('setSaved').textContent = '✔ Guardado'; } catch (e) { $('setSaved').textContent = 'No se pudo guardar (' + e.message + ').'; }
+  try { await Store.saveSettings(examId(), st); usarAjustes(st); $('setSaved').textContent = '✔ Guardado'; } catch (e) { $('setSaved').textContent = 'No se pudo guardar (' + e.message + ').'; }
 }
 
 /* ══════════ Notas ══════════ */

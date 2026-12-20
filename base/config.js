@@ -20,12 +20,14 @@ export const JUEGO = {
 
   /* Después de los aciertos (ocultos): mayor valor de la isla y, si empatan, menor tiempo. */
   metricas: [
+    { clave: 'respuesta', etiqueta: 'Tiempo de respuesta', formato: 'tiempo', orden: 'asc' },   /* solo de los aciertos; nunca toca la nota */
     { clave: 'valor', etiqueta: 'Valor de la isla', formato: 'numero', orden: 'desc' },
-    { clave: 'timeMs', etiqueta: 'Tiempo', formato: 'tiempo', orden: 'asc' },
+    { clave: 'timeMs', etiqueta: 'Tiempo de juego', formato: 'tiempo', orden: 'asc' },
     { clave: 'nivel', etiqueta: 'Nivel', formato: 'numero', orden: 'desc' }
   ],
 
   ajustesExtra: [
+    { clave: 'velocidad', etiqueta: 'Velocidad de respuesta en el ranking (no afecta la nota)', opciones: [['60', 'Cuenta, máximo 60 s por pregunta'], ['90', 'Cuenta, máximo 90 s por pregunta'], ['120', 'Cuenta, máximo 2 min por pregunta'], ['180', 'Cuenta, máximo 3 min por pregunta'], ['no', 'No cuenta']], defecto: '90' },
     { clave: 'segundosConstruccion', etiqueta: 'Segundos para construir por ronda', opciones: [['20', '20 s'], ['30', '30 s'], ['45', '45 s'], ['60', '60 s']], defecto: '30' }
   ]
 };

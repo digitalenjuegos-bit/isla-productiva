@@ -7,12 +7,17 @@ import { RESULT_PREFIX } from './exam.js';
 import { keyOk, sessionOk, setSessionKey } from './clave.js';
 
 const $ = id => document.getElementById(id);
-const esc = L.escapeHtml, MET = JUEGO.metricas || [];
+const esc = L.escapeHtml; let MET = JUEGO.metricas || [];   /* cambia con el ajuste «velocidad» de la ADA */
 const REFRESH_MS = 5000, MAX_ROWS = JUEGO.rankingMax || 30, FRESH_MS = 20000;   /* JUEGO.rankingMax: cuántos nombres se proyectan */
 const PARAMS = new URLSearchParams(location.search);
 const seenAt = new Map();
 let code = L.slugify(PARAMS.get('ada') || ''), rows = [], banks = [], first = true;
-const cols = 'grid-template-columns: 70px 1fr 120px ' + MET.map(() => '170px').join(' ');
+let cols = '';
+function cabecera() {
+  cols = 'grid-template-columns: 70px 1fr 120px ' + MET.map(() => '170px').join(' ');
+  $('lvHead').setAttribute('style', cols);
+  $('lvHead').innerHTML = '<span>#</span><span>' + esc((JUEGO.palabraJugador || 'jugador').toUpperCase()) + '</span><span>CURSO</span>' + MET.map(m => '<span class="lv-m">' + esc(m.etiqueta.toUpperCase()) + '</span>').join('');
+}
 
 function render() {
   const course = $('lvCourse').value, list = L.rankRows(rows.filter(r => !course || r.course === course), MET);
@@ -31,6 +36,7 @@ function render() {
 async function refresh() {
   try {
     rows = code ? ((await Store.listResults(RESULT_PREFIX + code)) || []).filter(L.isCompletedRow) : [];
+    if (code) { const m = L.metricasDe(JUEGO.metricas, await Store.getSettings(RESULT_PREFIX + code)); if (m.length !== MET.length) { MET = m; cabecera(); } }
     const sel = $('lvCourse'), cur = sel.value, cs = [...new Set(rows.map(r => r.course).filter(Boolean))].sort();
     sel.innerHTML = '<option value="">Todos los cursos</option>' + cs.map(c => '<option>' + esc(c) + '</option>').join(''); if (cs.includes(cur)) sel.value = cur;
     render();
@@ -60,8 +66,7 @@ async function start() {
   refresh(); checkActive(); setInterval(checkActive, 15000);
 }
 $('lvGame').textContent = JUEGO.titulo.toUpperCase();
-$('lvHead').setAttribute('style', cols);
-$('lvHead').innerHTML = '<span>#</span><span>' + esc((JUEGO.palabraJugador || 'jugador').toUpperCase()) + '</span><span>CURSO</span>' + MET.map(m => '<span class="lv-m">' + esc(m.etiqueta.toUpperCase()) + '</span>').join('');
+cabecera();
 $('lvCourse').addEventListener('change', render);
 $('lvAda').addEventListener('change', function () { go(this.value); });
 $('lvFull').addEventListener('click', () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {}));

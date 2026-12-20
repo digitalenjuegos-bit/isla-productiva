@@ -50,10 +50,12 @@ export async function flushPending() {
   if (pendingBusy) return 0;
   const p = ls.get(PENDING, {}), keys = Object.keys(p); if (!keys.length) return 0;
   pendingBusy = true; let sent = 0;
-  for (const k of keys) { try { if (await enviarNota(p[k])) sent++; delete p[k]; } catch (e) {} }
-  ls.set(PENDING, Object.keys(p).length ? p : null); pendingBusy = false;
+  /* Se relee al borrar cada una: mientras se envía puede haberse agregado otra */
+  const quedan = () => ls.get(PENDING, {});
+  for (const k of keys) { try { if (await enviarNota(p[k])) sent++; const q = quedan(); if (q[k] && q[k].timestamp === p[k].timestamp) delete q[k]; ls.set(PENDING, Object.keys(q).length ? q : null); } catch (e) {} }
+  pendingBusy = false;
   if (sent) toast(sent === 1 ? '✔ Se envió al docente un resultado que había quedado pendiente.' : '✔ Se enviaron al docente ' + sent + ' resultados pendientes.');
-  if (Object.keys(p).length) retry();
+  if (Object.keys(quedan()).length) retry();
   return sent;
 }
 addEventListener('online', () => retry(1500));
@@ -286,7 +288,7 @@ export async function iniciarEvaluacion(opts = {}) {
         const finish = () => setLocal(full, { completed: true, grade: fila.grade, score: fila.score, total: fila.total, timestamp: fila.timestamp, intento2: intento === 2 ? { grade: row.grade, score: row.score, total: row.total } : null });
         if (TEST) { out.guardado = 'prueba'; out.mensaje = 'Modo prueba del docente: esta nota no se guarda y ningún estudiante pierde su intento.'; }
         else {
-          try { const nueva = await enviarNota(fila); finish(); out.guardado = 'ok'; out.mensaje = nueva ? '✔ Resultado guardado correctamente. ¡Buen trabajo!' : 'Este intento ya estaba registrado desde otro equipo: se conserva el que se guardó primero.'; }
+          try { const nueva = await Promise.race([enviarNota(fila), new Promise((_, no) => setTimeout(() => no(new Error('tiempo de espera agotado')), 10000))]); finish(); out.guardado = 'ok'; out.mensaje = nueva ? '✔ Resultado guardado correctamente. ¡Buen trabajo!' : 'Este intento ya estaba registrado desde otro equipo: se conserva el que se guardó primero.'; }
           catch (e) { finish(); addPending(fila); out.guardado = 'pendiente'; out.mensaje = 'Sin conexión con el servidor. Tu resultado quedó guardado en este equipo y se enviará solo apenas vuelva el internet (vuelve a abrir el juego en este mismo equipo).'; }
         }
         saveNow = () => {};

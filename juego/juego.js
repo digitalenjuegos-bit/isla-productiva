@@ -584,7 +584,7 @@ function entrarLibre() {
   ultimo = performance.now(); renderer.setAnimationLoop(bucleJuego); actualizarHud(); $('ipRonda').textContent = 'LIBRE';
   avisar('Isla libre: construye lo que quieras. Esto ya no cuenta para tu nota.');
   /* Al cerrar la sala también se acaba la isla libre */
-  if (sala) dejarDeVigilar = vigilarCierre(sala.id, () => { salirLibre(); $('final').querySelector('.ip-libre-btn')?.remove(); avisar('Tu docente cerró la sala. Tu nota ya está registrada.', 6000); });
+  if (sala && sala.id) dejarDeVigilar = vigilarCierre(sala.id, () => { salirLibre(); $('final').querySelector('.ip-libre-btn')?.remove(); avisar('Tu docente cerró la sala. Tu nota ya está registrada.', 6000); });
 }
 function salirLibre() {
   if (dejarDeVigilar) { dejarDeVigilar(); dejarDeVigilar = null; }

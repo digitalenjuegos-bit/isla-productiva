@@ -12,9 +12,11 @@ export function fbKey(s) { return slugify(s) || 'x'; }
 export function studentKey(row) { return fbKey((row.course || '') + ' ' + (row.student_lastname || '') + ' ' + (row.student_name || '')); }
 const G = 'juegos/' + fbKey(JUEGO.id) + '/';
 
+/* Una red «colgada» no da error: sin este límite la petición no terminaría nunca */
+const LIMITE = () => (AbortSignal.timeout ? AbortSignal.timeout(20000) : undefined);
 async function fb(path, method = 'GET', body, extra) {
   const url = FIREBASE_DB_URL.replace(/\/+$/, '') + '/' + FIREBASE_ROOT + '/' + path + '.json' + (extra && extra.mudo ? '?print=silent' : '');
-  const r = await fetch(url, Object.assign({ method, cache: 'no-store', headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined, body: body !== undefined ? JSON.stringify(body) : undefined }, extra || {}));
+  const r = await fetch(url, Object.assign({ method, cache: 'no-store', headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined, body: body !== undefined ? JSON.stringify(body) : undefined, signal: LIMITE() }, extra || {}));
   if (!r.ok) { let m = 'HTTP ' + r.status; try { const j = await r.json(); if (j && j.error) m += ' · ' + j.error; } catch (e) {} throw new Error(m); }
   return r.status === 204 ? null : r.json();
 }

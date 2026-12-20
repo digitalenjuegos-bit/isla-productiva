@@ -52,6 +52,7 @@
       <div class="ev-bar ev-settings" id="pSettings">
         <label>Ranking para estudiantes <select id="setRanking"><option value="visible">Visible (sin nota)</option><option value="off">Oculto</option></select></label>
         <label>Estado <select id="setOpen"><option value="1">Abierta · acepta intentos</option><option value="0">Cerrada</option></select></label>
+        <label>Segundo intento <select id="setSegundo"><option value="1">Sí, con menos de 7 (promedia si mejora)</option><option value="0">No</option></select></label>
         <label>Preguntas por estudiante <input type="number" id="setQuestions" min="1" step="1" placeholder="todas"></label>
         <span id="setExtra" class="ev-inline"></span>
         <span class="ev-saved" id="setSaved"></span>
@@ -68,6 +69,9 @@
       </div>
       <div class="ev-avgs" id="pAvgs"></div>
       <div class="ev-table" id="pTable"></div>
+      <details class="ev-items" id="cursoBox"><summary>⏳ INTENTOS EN CURSO <span id="cursoCount"></span></summary>
+        <p class="ev-help">Estudiantes que empezaron y no han terminado. Si se les cerró el juego, continúan solos al volver a entrar con su nombre, en cualquier equipo. «Reiniciar intento» borra ese avance y les da preguntas nuevas: pide al estudiante que recargue la página.</p>
+        <div class="ev-table" id="pCurso"></div></details>
       <details class="ev-items"><summary>📊 ANÁLISIS POR PREGUNTA <span id="itemsCount"></span></summary>
         <p class="ev-help">De la más difícil a la más fácil, con el curso elegido arriba. «Error más común» es la opción incorrecta que más eligieron.</p>
         <div class="ev-table" id="pItems"></div></details>

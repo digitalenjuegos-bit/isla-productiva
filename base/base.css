@@ -148,6 +148,7 @@ body.ev-live { background: #0d1b4a; color: #fff; }
 .evf-save.ok { background: #d6f7cf; border-color: #136b27; color: #0f4d14; }
 .evf-save.pendiente, .evf-save.prueba { background: #fff0c2; border-color: #b07a00; color: #5c4200; }
 .evf-frase { font-weight: 800; font-size: 17px; margin: 2px 0 10px; }
+.evf-intentos { font-weight: 700; font-size: 15px; line-height: 1.45; padding: 11px 14px; border-radius: 14px; background: #e8f3ff; border: 3px solid var(--evf-tinta); margin: 0 0 12px; }
 .evf-retro { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; text-align: left; margin: 0 0 16px; }
 .evf-retro > div { border-radius: 16px; border: 3px solid var(--evf-tinta); padding: 10px 14px; }
 .evf-retro h3 { margin: 0 0 6px; font-size: 16px; font-weight: 800; }

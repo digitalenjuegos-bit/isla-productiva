@@ -11,13 +11,14 @@
      const fin = await sesion.terminar({ metricas: { timeMs: 83456 } });
      sesion.mostrarResumen(elemento, fin);
 
-   Incluye: elección de curso y nombre, un solo intento por estudiante, reanudar
-   en el mismo equipo, reglas, guardado con reenvío automático si falla el
+   Incluye: elección de curso y nombre, uno o dos intentos (ver intentos.js), reanudar
+   en cualquier equipo, reglas, guardado con reenvío automático si falla el
    internet, modo prueba del docente (?prueba=1 con la clave) y el punto oculto
    de la esquina con el acceso docente. El estudiante nunca ve nada del docente.
    ══════════════════════════════════════════════════════════════════════════ */
 import { JUEGO, LS } from './config.js';
 import * as L from './logic.js';
+import * as I from './intentos.js';
 import * as Store from './store.js';
 import { resolveExam } from './exam.js';
 import { loadNomina } from './nomina.js';
@@ -34,6 +35,13 @@ const ls = {
   set(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
 };
 
+/* Guarda la nota (sin pisar un intento ya registrado) y borra el avance, que ya no hace falta */
+async function enviarNota(row) {
+  const g = await I.guardarNota(Store, row);
+  if (g.nueva) Store.deleteAvance(row.exam_id, Store.studentKey(row)).catch(() => {});
+  return g.nueva;
+}
+
 /* ══════════ Reenvío de notas pendientes (sin internet al terminar) ══════════ */
 let pendingTimer = 0, pendingBusy = false;
 function addPending(row) { const p = ls.get(PENDING, {}); p[row.exam_id + '|' + Store.studentKey(row)] = row; ls.set(PENDING, p); retry(); }
@@ -42,7 +50,7 @@ export async function flushPending() {
   if (pendingBusy) return 0;
   const p = ls.get(PENDING, {}), keys = Object.keys(p); if (!keys.length) return 0;
   pendingBusy = true; let sent = 0;
-  for (const k of keys) { try { await Store.saveResult(p[k]); delete p[k]; sent++; } catch (e) {} }
+  for (const k of keys) { try { if (await enviarNota(p[k])) sent++; delete p[k]; } catch (e) {} }
   ls.set(PENDING, Object.keys(p).length ? p : null); pendingBusy = false;
   if (sent) toast(sent === 1 ? '✔ Se envió al docente un resultado que había quedado pendiente.' : '✔ Se enviaron al docente ' + sent + ' resultados pendientes.');
   if (Object.keys(p).length) retry();
@@ -169,22 +177,28 @@ export async function iniciarEvaluacion(opts = {}) {
   if (courses.length === 1) $('ev-course').value = courses[0];
   fill();
 
-  /* Un solo intento: manda el servidor (si el docente borró la nota, se puede volver a jugar) */
+  const valido = r => L.isValidPlan(r.plan, EXAM.questions, EXAM.cuantas);
+  /* ¿Puede jugar, qué intento y desde dónde? Manda el servidor: si el docente borró la nota, se vuelve a
+     empezar; si hay un avance (de este u otro equipo), se continúa. */
   async function attempt(full, course) {
-    if (TEST) return { blocked: false };
+    if (TEST) return { blocked: false, intento: 1 };
     const local = localRec(full), pn = L.parseName(full);
     /* Resultado terminado sin internet y todavía en cola: cuenta como intento hecho */
-    const queued = ls.get(PENDING, {})[EXAM.examId + '|' + Store.studentKey({ course, student_lastname: pn.lastname, student_name: pn.name })];
-    if (queued) { retry(500); return { blocked: true, record: queued }; }
+    const key = Store.studentKey({ course, student_lastname: pn.lastname, student_name: pn.name });
+    const enCola = () => ls.get(PENDING, {})[EXAM.examId + '|' + key];
+    if (enCola()) { await flushPending(); if (enCola()) { retry(500); return { blocked: true, record: enCola(), enCola: true }; } }
     try {
-      const rows = await Store.listResults(EXAM.examId);
+      const [rows, remoto, reinicio] = await Promise.all([Store.listResults(EXAM.examId), Store.getAvance(EXAM.examId, key), Store.getReinicio(EXAM.examId, key)]);
       const found = rows.filter(L.isCompletedRow).find(r => L.recordMatches(r, L.normalizeName(full), course));
-      if (found) return { blocked: true, record: found };
-      if (local && local.completed) setLocal(full, null);
-      return { blocked: false };
+      if (found && !I.puedeRepetir(found, EXAM.settings)) return { blocked: true, record: found };
+      const intento = found ? 2 : 1;
+      const rec = I.elegirAvance({ local, remoto, reinicio, intento, lsKey: EXAM.lsKey, valido });
+      if (local && local !== rec) setLocal(full, null);
+      return { blocked: false, intento, base: found || null, reinicio: reinicio || '', rec };
     } catch (e) {
       if (local && local.completed) return { blocked: true, record: local };
-      return { blocked: false, offline: true };
+      const sigue = local && valido(local) ? local : null;
+      return { blocked: false, offline: true, intento: (sigue && sigue.intento) || 1, base: (sigue && sigue.base) || null, rec: sigue };
     }
   }
 
@@ -199,21 +213,27 @@ export async function iniciarEvaluacion(opts = {}) {
       if (res.offline) msg('No se pudo verificar el servidor, pero puedes continuar. Tu resultado se enviará solo cuando vuelva el internet.', true);
       if (res.blocked) {
         const r = res.record, f = r.timestamp ? new Date(r.timestamp).toLocaleString('es-EC') : '';
-        msg('Ya completaste esta evaluación' + (f ? ' (registrada el ' + f + ')' : '') + '. Tu nota fue <b>' + Number(r.grade || 0).toFixed(1) + '</b> sobre 10, con ' + (r.score ?? '?') + ' de ' + (r.total || EXAM.cuantas) + ' aciertos. Solo se permite un intento.');
+        msg('Ya completaste esta evaluación' + (f ? ' (registrada el ' + f + ')' : '') + '. Tu nota ' + (r.intento2 ? 'final ' : '') + 'es <b>' + I.fmtNota(I.notaFinal(r)) + '</b> sobre 10' +
+          (r.intento2 ? ' (primer intento ' + I.fmtNota(I.nota1(r)) + ', segundo intento ' + I.fmtNota(I.nota2(r)) + '). Ya usaste tus dos intentos.' : ', con ' + (r.score ?? '?') + ' de ' + (r.total || EXAM.cuantas) + ' aciertos.' +
+            (res.enCola || I.puedeRepetir(r, Object.assign({}, EXAM.settings, { offline: false })) ? ' Tienes un segundo intento, pero hace falta internet para empezarlo: revisa tu conexión y vuelve a intentarlo.' : ' No hay más intentos.')));
         return;
       }
-      if (!(await reglas())) return;
-      resolve(crearSesion(full, course));
+      if (!(await reglas(res))) return;
+      resolve(crearSesion(full, course, res));
     });
   });
 
-  function reglas() {
+  function reglas(res) {
+    const hechas = res.rec ? res.rec.answered.length : 0, segundo = res.intento === 2;
     return new Promise(ok => {
       const ov = document.createElement('div'); ov.className = 'ev-overlay';
-      ov.innerHTML = '<div class="ev-card"><h2>ANTES DE EMPEZAR</h2><ul class="ev-rules">' +
+      ov.innerHTML = '<div class="ev-card"><h2>' + (segundo ? 'SEGUNDO INTENTO' : 'ANTES DE EMPEZAR') + '</h2>' +
+        (hechas ? '<p class="ev-resume"><b>Continúas donde ibas:</b> ' + hechas + ' de ' + EXAM.cuantas + ' preguntas respondidas.</p>' : '') + '<ul class="ev-rules">' +
         '<li>Responderás <b>' + EXAM.cuantas + '</b> preguntas. Tu nota es sobre 10: cada acierto vale ' + String(Math.round(1000 / EXAM.cuantas) / 100).replace('.', ',') + ' puntos.</li>' +
-        '<li>Tienes <b>un solo intento</b>. Si se cierra la página, en este mismo equipo continúas donde ibas.</li>' +
-        '<li>En el ranking gana quien acierta más; entre empates, ' + JUEGO.metricas.map(m => esc(m.etiqueta.toLowerCase())).join(' y luego ') + '. Tu nota no se muestra a tus compañeros.</li>' +
+        (segundo ? '<li>En tu primer intento sacaste <b>' + I.fmtNota(I.nota1(res.base)) + '</b>. Si ahora sacas más, tu nota final será el <b>promedio</b> de los dos; si no, se queda la primera. Nunca baja.</li>'
+          : EXAM.settings.segundo !== false ? '<li>Si sacas menos de <b>' + I.NOTA_MINIMA + '</b>, podrás hacer <b>un segundo intento</b>, que se promedia con el primero si lo mejoras.</li>' : '<li>Tienes <b>un solo intento</b>.</li>') +
+        '<li>Si se cierra la página, vuelve a entrar con tu nombre y continúas donde ibas, también desde otro equipo. Empezar de nuevo no es posible.</li>' +
+        '<li>' + (segundo ? 'El ranking cuenta solo tu primer intento.</li><li>' : '') + 'En el ranking gana quien acierta más; entre empates, ' + JUEGO.metricas.map(m => esc(m.etiqueta.toLowerCase())).join(' y luego ') + '. Tu nota no se muestra a tus compañeros.</li>' +
         (opts.reglasExtra ? '<li>' + opts.reglasExtra + '</li>' : '') + '</ul>' +
         '<label class="ev-check"><input type="checkbox" id="ev-ok"> Entendí las reglas</label>' +
         '<div class="ev-row"><button class="ev-btn gris" id="ev-no">VOLVER</button><button class="ev-btn verde" id="ev-yes" disabled>¡A JUGAR!</button></div></div>';
@@ -225,12 +245,20 @@ export async function iniciarEvaluacion(opts = {}) {
   }
 
   /* ══════════ Sesión de juego ══════════ */
-  function crearSesion(full, course) {
-    const p = L.parseName(full);
-    let rec = localRec(full);
-    if (!rec || rec.completed || !L.isValidPlan(rec.plan, EXAM.questions, EXAM.cuantas)) rec = { plan: L.buildPlan(EXAM.questions, EXAM.cuantas), answered: [], estado: null, startedAt: new Date().toISOString() };
-    const save = () => setLocal(full, Object.assign({}, rec, { completed: false }));
-    saveNow = save; save();
+  function crearSesion(full, course, res) {
+    const p = L.parseName(full), intento = res.intento || 1, base = intento === 2 ? res.base : null;
+    const rec = res.rec || { plan: L.buildPlan(EXAM.questions, EXAM.cuantas, Math.random, base ? I.preguntasVistas(base) : null), answered: [], estado: null, startedAt: new Date().toISOString() };
+    rec.intento = intento; if (base) rec.base = base; else delete rec.base;
+    if (!res.offline) rec.rei = res.reinicio || '';
+    const key = Store.studentKey({ course, student_lastname: p.lastname, student_name: p.name });
+    const local = () => setLocal(full, Object.assign({}, rec, { completed: false }));
+    const sync = TEST ? null : I.sincronizar({ Store, examId: EXAM.examId, key,
+      paquete: () => I.empaquetar(rec, { lsKey: EXAM.lsKey, nombre: p.name, apellido: p.lastname, curso: course, total: EXAM.cuantas }),
+      alGuardar: () => { if (!rec.sync) { rec.sync = true; if (!terminando) local(); } },
+      alPerder: () => { if (!terminando) toast(I.AVISO_PERDIDO, 15000); } });
+    let terminando = false;
+    const save = urgente => { rec.act = new Date().toISOString(); local(); if (sync) sync.marcar(urgente === true); };
+    saveNow = save; save(true);
     const preguntas = rec.plan.map((_, i) => L.questionView(EXAM.questions, rec.plan, i));
     let done = null;
     return {
@@ -241,20 +269,25 @@ export async function iniciarEvaluacion(opts = {}) {
         const v = preguntas[pos]; if (!v) throw new Error('pregunta inexistente: ' + pos);
         const prev = rec.answered.find(a => a.pos === pos);
         const ok = idx === v.answerIdx;
-        if (!prev) { rec.answered.push({ pos, id: v.id, q: v.q, options: v.options, correctIdx: v.answerIdx, selectedIdx: idx, ok, subtopic: v.subtopic }); save(); }
+        if (!prev) { rec.answered.push({ pos, id: v.id, q: v.q, options: v.options, correctIdx: v.answerIdx, selectedIdx: idx, ok, subtopic: v.subtopic }); save(true); }
         return { ok: prev ? prev.ok : ok, correctaIdx: v.answerIdx, explicacion: v.explanation, yaRespondida: !!prev };
       },
-      guardarEstado(estado) { if (done) return; rec.estado = estado; save(); },   /* ya terminada: no reabrir el intento */
+      guardarEstado(estado) { if (done || terminando) return; rec.estado = estado; save(); },   /* ya terminada: no reabrir el intento */
       async terminar({ metricas } = {}) {
         if (done) return done;
+        terminando = true; if (sync) await sync.cerrar();
         const row = L.buildResultRow({ studentName: p.name, studentLastname: p.lastname, course, examId: EXAM.examId, answered: rec.answered, total: EXAM.cuantas, metricas,
           extra: { game: JUEGO.id, periodo: nom.period || '', exam_title: EXAM.title, exam_code: EXAM.code } });
-        const out = { nota: row.grade, correctas: row.score, total: row.total, fila: row, respondidas: rec.answered.slice() };
-        const finish = () => setLocal(full, { completed: true, grade: row.grade, score: row.score, total: row.total, timestamp: row.timestamp });
+        let fila = intento === 2 ? I.combinar(base, row) : row;
+        const repetir = !TEST && intento === 1 && I.puedeRepetir(row, Object.assign({}, EXAM.settings, { offline: false }));
+        /* nota = la de ESTE intento; notaFinal = la que cuenta. ocultar = aún no mostrar las respuestas correctas */
+        const out = { nota: row.grade, correctas: row.score, total: row.total, fila, respondidas: rec.answered.slice(), intento,
+          nota1: I.nota1(fila), notaFinal: I.notaFinal(fila), puedeRepetir: repetir, ocultar: repetir };
+        const finish = () => setLocal(full, { completed: true, grade: fila.grade, score: fila.score, total: fila.total, timestamp: fila.timestamp, intento2: intento === 2 ? { grade: row.grade, score: row.score, total: row.total } : null });
         if (TEST) { out.guardado = 'prueba'; out.mensaje = 'Modo prueba del docente: esta nota no se guarda y ningún estudiante pierde su intento.'; }
         else {
-          try { await Store.saveResult(row); finish(); out.guardado = 'ok'; out.mensaje = '✔ Resultado guardado correctamente. ¡Buen trabajo!'; }
-          catch (e) { finish(); addPending(row); out.guardado = 'pendiente'; out.mensaje = 'Sin conexión con el servidor. Tu resultado quedó guardado en este equipo y se enviará solo apenas vuelva el internet (vuelve a abrir el juego en este mismo equipo).'; }
+          try { const nueva = await enviarNota(fila); finish(); out.guardado = 'ok'; out.mensaje = nueva ? '✔ Resultado guardado correctamente. ¡Buen trabajo!' : 'Este intento ya estaba registrado desde otro equipo: se conserva el que se guardó primero.'; }
+          catch (e) { finish(); addPending(fila); out.guardado = 'pendiente'; out.mensaje = 'Sin conexión con el servidor. Tu resultado quedó guardado en este equipo y se enviará solo apenas vuelva el internet (vuelve a abrir el juego en este mismo equipo).'; }
         }
         saveNow = () => {};
         done = out; return out;
@@ -267,23 +300,25 @@ export async function iniciarEvaluacion(opts = {}) {
         if (!document.getElementById('evf-fuente')) { const f = document.createElement('link'); f.id = 'evf-fuente'; f.rel = 'stylesheet'; f.href = 'https://fonts.googleapis.com/css2?family=Nunito:ital,wght@0,700;0,800;0,900;1,800;1,900&display=swap'; document.head.append(f); }
         el.classList.add('evf');
         const datos = [[r.correctas + '/' + r.total, 'Aciertos'], ...(opciones.datos || []).slice(0, 3)];
-        const nota = r.nota.toFixed(1);
+        const dos = r.intento === 2, nota = I.fmtNota(dos ? r.notaFinal : r.nota);
         el.innerHTML = '<div class="ev-card ev-final evf-card">' +
           '<div class="evf-trofeo" aria-hidden="true"><div class="evf-copa"></div><div class="evf-pie"></div></div>' +
           '<h2 class="evf-titulo">' + esc(opciones.titulo || t.titulo) + '</h2>' +
           (opciones.subtitulo ? '<p class="evf-sub">' + esc(opciones.subtitulo) + '</p>' : '') +
-          '<div class="evf-fila"><div class="evf-nota" aria-label="Tu nota"><span class="evf-nota-l">TU NOTA</span><span class="evf-nota-n ev-big">' + nota + '</span><span class="evf-nota-d">/ 10</span></div>' +
+          '<div class="evf-fila"><div class="evf-nota" aria-label="Tu nota"><span class="evf-nota-l">' + (dos ? 'NOTA FINAL' : 'TU NOTA') + '</span><span class="evf-nota-n ev-big">' + nota + '</span><span class="evf-nota-d">/ 10</span></div>' +
           '<div class="evf-datos">' + datos.map(([v, l]) => '<div class="evf-dato"><span class="evf-v">' + esc(String(v)) + '</span><span class="evf-l">' + esc(String(l).toUpperCase()) + '</span></div>').join('') + '</div></div>' +
           '<p class="ev-save evf-save ' + esc(r.guardado) + '">' + esc(r.mensaje) + '</p>' +
+          (dos ? '<p class="evf-intentos">Primer intento: <b>' + I.fmtNota(r.nota1) + '</b> · Segundo intento: <b>' + I.fmtNota(r.nota) + '</b>. ' + (r.nota > r.nota1 ? 'Mejoraste: tu nota final es el promedio de los dos.' : 'Se conserva la nota de tu primer intento.') + '</p>' : '') +
+          (r.puedeRepetir ? '<p class="evf-intentos"><b>Puedes hacer un segundo intento.</b> Repasa primero: si sacas más, tu nota final será el promedio de los dos; si no, se queda esta. Las respuestas correctas se mostrarán al terminarlo.</p>' : '') +
           '<p class="evf-frase">' + esc(t.frase) + '</p>' +
           '<div class="evf-retro"><div class="evf-bien"><h3>Lo que hiciste bien</h3><ul>' + t.hiciste.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul></div>' +
           '<div class="evf-mejorar"><h3>Lo que debes mejorar</h3><ul>' + t.mejorar.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul></div></div>' +
           '<button class="evf-btn verde evf-pdf" id="ev-pdf" type="button">📄 DESCARGAR MI RETROALIMENTACIÓN (PDF)</button>' +
           '<div class="evf-acciones"><button class="evf-btn azul" id="ev-rev" type="button" aria-expanded="false">VER REVISIÓN DE RESPUESTAS</button>' +
-          '<button class="evf-btn blanco" id="ev-home" type="button">VOLVER AL INICIO</button></div>' +
+          '<button class="evf-btn blanco" id="ev-home" type="button">' + (r.puedeRepetir ? 'IR A MI SEGUNDO INTENTO' : 'VOLVER AL INICIO') + '</button></div>' +
           '<div class="evf-revision" id="ev-revbox" hidden>' + r.respondidas.slice().sort((a, b) => a.pos - b.pos).map((a, i) =>
             '<div class="ev-rq ' + (a.ok ? 'ok' : 'bad') + '"><b>' + (a.ok ? '✔ ' : '✖ ') + (i + 1) + '. ' + esc(a.q) + '</b><div>Tu respuesta: ' + esc(a.options[a.selectedIdx] ?? '—') + '</div>' +
-            (a.ok ? '' : '<div>Correcta: ' + esc(a.options[a.correctIdx]) + '</div>') + (preguntas[a.pos] && preguntas[a.pos].explanation ? '<div class="ev-exp">' + L.renderExplanation(preguntas[a.pos].explanation) + '</div>' : '') + '</div>').join('') +
+            (a.ok || r.ocultar ? '' : '<div>Correcta: ' + esc(a.options[a.correctIdx]) + '</div>') + (!r.ocultar && preguntas[a.pos] && preguntas[a.pos].explanation ? '<div class="ev-exp">' + L.renderExplanation(preguntas[a.pos].explanation) + '</div>' : '') + '</div>').join('') +
           '</div></div>';
         el.querySelector('#ev-rev').addEventListener('click', ev => {
           const box = el.querySelector('#ev-revbox'), abrir = box.hidden; box.hidden = !abrir;
@@ -295,7 +330,7 @@ export async function iniciarEvaluacion(opts = {}) {
           catch (e) { b.textContent = 'No se pudo crear el PDF. Inténtalo de nuevo.'; }
           setTimeout(() => { b.disabled = false; b.textContent = txt; }, 3000);
         });
-        el.querySelector('#ev-home').addEventListener('click', () => { location.href = location.pathname + location.search.replace(/([?&])prueba=1&?/, '$1').replace(/[?&]$/, ''); });
+        el.querySelector('#ev-home').addEventListener('click', () => { if (TEST) location.href = location.pathname + location.search.replace(/([?&])prueba=1&?/, '$1').replace(/[?&]$/, ''); else location.reload(); });
       }
     };
   }

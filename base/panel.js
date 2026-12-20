@@ -4,6 +4,7 @@
 import { JUEGO, LEVELS } from './config.js';
 import * as Store from './store.js';
 import * as L from './logic.js';
+import * as I from './intentos.js';
 import { RESULT_PREFIX, shortLink, longLink, gameBaseUrl } from './exam.js';
 import { loadNomina } from './nomina.js';
 import { sha256, keyOk, sessionOk, setSessionKey } from './clave.js';
@@ -88,13 +89,14 @@ async function loadSettings() {
     const st = await Store.getSettings(examId());
     $('setRanking').value = st.ranking === 'off' ? 'off' : 'visible';
     $('setOpen').value = st.open === false ? '0' : '1';
+    $('setSegundo').value = st.segundo === false ? '0' : '1';
     $('setQuestions').value = st.questions ? String(st.questions) : '';
     $('setExtra').querySelectorAll('[data-extra]').forEach(s => { s.value = String(st[s.dataset.extra]); });
   } catch (e) { $('setSaved').textContent = 'No se pudieron leer los ajustes.'; }
 }
 async function saveSettings() {
   if (!code) return;
-  const st = { ranking: $('setRanking').value, open: $('setOpen').value === '1', questions: Number($('setQuestions').value) || null };
+  const st = { ranking: $('setRanking').value, open: $('setOpen').value === '1', segundo: $('setSegundo').value === '1', questions: Number($('setQuestions').value) || null };
   $('setExtra').querySelectorAll('[data-extra]').forEach(s => { st[s.dataset.extra] = s.value; });
   $('setSaved').textContent = 'Guardando…';
   try { await Store.saveSettings(examId(), st); $('setSaved').textContent = '✔ Guardado'; } catch (e) { $('setSaved').textContent = 'No se pudo guardar (' + e.message + ').'; }
@@ -107,7 +109,21 @@ async function loadRows() {
   $('pTable').innerHTML = '<p class="ev-help">Cargando notas…</p>';
   try { rows = (await Store.listResults(examId())).filter(L.isCompletedRow).sort((a, b) => String(b.timestamp).localeCompare(String(a.timestamp))); }
   catch (e) { rows = []; $('pTable').innerHTML = '<p class="ev-bad">Error de conexión con el servidor.</p>'; return; }
-  renderRows();
+  renderRows(); loadEnCurso();
+}
+/* Intentos empezados y sin terminar: quién va por dónde, con botón para reiniciar */
+async function loadEnCurso() {
+  const ex = examId(), box = $('pCurso'); let av;
+  try { av = await Store.listAvances(ex); } catch (e) { box.innerHTML = '<p class="ev-bad">No se pudieron leer los intentos en curso.</p>'; return; }
+  if (ex !== examId()) return;
+  const list = I.enCurso(av, rows, Store.studentKey);
+  $('cursoCount').textContent = '(' + list.length + ')';
+  box.innerHTML = !list.length ? '<p class="ev-help">No hay intentos a medias.</p>' :
+    '<table><thead><tr><th>Apellidos</th><th>Nombres</th><th>Curso</th><th>Intento</th><th>Respondidas</th><th>Última vez</th><th></th></tr></thead><tbody>' + list.map(a =>
+      '<tr><td>' + esc(a.student_lastname) + '</td><td>' + esc(a.student_name) + '</td><td>' + esc(a.course) + '</td><td>' + (a.intento || 1) + '</td><td>' + (a.respondidas || 0) + ' / ' + (a.total || 0) + '</td><td>' +
+      (a.actualizado ? new Date(a.actualizado).toLocaleString('es-EC') : '') + '</td><td><button class="ev-btn rojo xs" data-rei="' + esc(a.id) + '">REINICIAR INTENTO</button></td></tr>').join('') + '</tbody></table>';
+  box.querySelectorAll('[data-rei]').forEach(b => b.addEventListener('click', () => arm(b, () => Store.reiniciarIntento(ex, b.dataset.rei)
+    .then(() => toastT('✔ Intento reiniciado: el estudiante debe recargar la página.'), e => toastT('No se pudo (' + e.message + ')')).then(loadEnCurso))));
 }
 function renderRows() {
   const sel = $('pFilter'), cur = sel.value, cs = [...new Set(rows.map(r => r.course || ''))].filter(Boolean).sort();
@@ -120,12 +136,12 @@ function renderRows() {
   $('pAvgs').innerHTML = avg.map(a => '<span class="ev-chip"><b>' + esc(a.course) + '</b> ' + a.avg.toFixed(2) + ' <small>(' + a.n + ')</small></span>').join('');
   if (!n) { $('pTable').innerHTML = '<p class="ev-help">No hay notas guardadas todavía.</p>'; renderItems(); return; }
   const place = new Map(L.rankRows(list, MET).map(x => [x.row, x.pos]));
-  $('pTable').innerHTML = '<table><thead><tr><th>Apellidos</th><th>Nombres</th><th>Curso</th><th>Nota /10</th><th>Correctas</th><th>Lugar</th>' +
+  $('pTable').innerHTML = '<table><thead><tr><th>Apellidos</th><th>Nombres</th><th>Curso</th><th>Nota final /10</th><th>Intento 1</th><th>Intento 2</th><th>Correctas</th><th>Lugar</th>' +
     MET.map(m => '<th>' + esc(m.etiqueta) + '</th>').join('') + '<th>Fecha</th><th></th></tr></thead><tbody>' +
-    list.map(r => { const g = Number(r.grade || 0); return '<tr><td>' + esc(r.student_lastname) + '</td><td>' + esc(r.student_name) + '</td><td>' + esc(r.course) + '</td>' +
-      '<td><b class="ev-pill ' + (g >= 7 ? 'ok' : g >= 5 ? 'mid' : 'low') + '">' + g.toFixed(1) + '</b></td><td>' + (r.score || 0) + ' / ' + (r.total || 0) + '</td><td>' + (place.get(r) || '—') + '</td>' +
+    list.map(r => { const g = I.notaFinal(r), s2 = r.intento2; return '<tr><td>' + esc(r.student_lastname) + '</td><td>' + esc(r.student_name) + '</td><td>' + esc(r.course) + '</td>' +
+      '<td><b class="ev-pill ' + (g >= 7 ? 'ok' : g >= 5 ? 'mid' : 'low') + '">' + I.fmtNota(g) + '</b></td><td>' + I.fmtNota(I.nota1(r)) + '</td><td>' + (s2 ? I.fmtNota(I.nota2(r)) : '—') + '</td><td>' + (r.score || 0) + ' / ' + (r.total || 0) + (s2 ? ' · ' + (s2.score || 0) + ' / ' + (s2.total || 0) : '') + '</td><td>' + (place.get(r) || '—') + '</td>' +
       MET.map(m => '<td>' + L.fmtMetric(L.metricOf(r, m.clave), m) + '</td>').join('') +
-      '<td>' + (r.timestamp ? new Date(r.timestamp).toLocaleString('es-EC') : '') + '</td><td><button class="ev-del" data-del="' + esc(r.id) + '" title="Borrar esta nota (doble clic) y devolver el intento">🗑</button></td></tr>'; }).join('') + '</tbody></table>';
+      '<td>' + (r.timestamp ? new Date(r.timestamp).toLocaleString('es-EC') : '') + '</td><td><button class="ev-del" data-del="' + esc(r.id) + '" title="Borrar esta nota (doble clic) y devolver los intentos">🗑</button></td></tr>'; }).join('') + '</tbody></table>';
   $('pTable').querySelectorAll('[data-del]').forEach(b => b.addEventListener('click', () => arm(b, () => Store.deleteResults(examId(), [b.dataset.del]).then(loadRows, loadRows))));
   renderItems();
 }
@@ -161,7 +177,6 @@ function forgetExam() {
 }
 
 /* ══════════ Excel: Resumen + una hoja por paralelo + Por pregunta ══════════ */
-const r2 = n => Math.round(Number(n || 0) * 100) / 100;
 async function exportXlsx() {
   const btn = $('btnXlsx'), txt = btn.textContent; btn.disabled = true; btn.textContent = 'GENERANDO…';
   try {
@@ -175,25 +190,25 @@ async function exportXlsx() {
     if (f) courses = courses.filter(c => c === f);
     courses.sort();
     const place = new Map(L.rankRows([...byKey.values()], MET).map(x => [x.row, x.pos]));
-    const HEAD = ['Apellidos', 'Nombres', 'Nota /10', 'Correctas', 'Preguntas', 'Estado', 'Fecha', 'Lugar ranking'].concat(MET.map(m => m.etiqueta));
+    const HEAD = ['Apellidos', 'Nombres', 'Nota /10', 'Correctas', 'Preguntas', 'Estado', 'Fecha', 'Lugar ranking'].concat(MET.map(m => m.etiqueta), ['Intento 1', 'Intento 2', 'Correctas 2']), P1 = HEAD.length - 2;   /* columnas de los intentos (la hoja tiene una más al inicio) */
     const wb = XLSX.utils.book_new(), resumen = [];
-    const fmtNota = ws => { const rg = XLSX.utils.decode_range(ws['!ref']); for (let i = rg.s.r; i <= rg.e.r; i++) { const c = ws[XLSX.utils.encode_cell({ r: i, c: 3 })]; if (c && c.t === 'n') c.z = '0.00'; } };
+    const fmtNota = ws => { const rg = XLSX.utils.decode_range(ws['!ref']); for (let i = rg.s.r; i <= rg.e.r; i++) { for (const k of [3, P1, P1 + 1]) { const c = ws[XLSX.utils.encode_cell({ r: i, c: k })]; if (c && c.t === 'n') c.z = '0.00'; } } };
     courses.forEach(course => {
       const lista = (ROSTER[course] || []).map(L.splitFull);
       rowsP.filter(r => r.course === course).forEach(r => { if (!lista.some(s => Store.studentKey({ course, student_lastname: s.lastname, student_name: s.name }) === Store.studentKey(r))) lista.push({ lastname: r.student_lastname, name: r.student_name }); });
       const aoa = [['Nº'].concat(HEAD)];
       lista.forEach((s, i) => {
         const r = byKey.get(Store.studentKey({ course, student_lastname: s.lastname, student_name: s.name }));
-        const row = [s.lastname, s.name, r ? r2(r.grade) : '', r ? r.score || 0 : '', r ? r.total || 0 : '', r ? 'Completado' : 'Sin intento', r && r.timestamp ? new Date(r.timestamp).toLocaleString('es-EC') : '', r ? place.get(r) || '' : '']
-          .concat(MET.map(m => r ? L.fmtMetric(L.metricOf(r, m.clave), m) : ''));
+        const row = [s.lastname, s.name, r ? I.notaFinal(r) : '', r ? r.score || 0 : '', r ? r.total || 0 : '', r ? 'Completado' : 'Sin intento', r && r.timestamp ? new Date(r.timestamp).toLocaleString('es-EC') : '', r ? place.get(r) || '' : '']
+          .concat(MET.map(m => r ? L.fmtMetric(L.metricOf(r, m.clave), m) : ''), r ? [I.nota1(r), r.intento2 ? I.nota2(r) : '', r.intento2 ? r.intento2.score || 0 : ''] : ['', '', '']);
         aoa.push([i + 1].concat(row)); resumen.push([course].concat(row));
       });
-      const ws = XLSX.utils.aoa_to_sheet(aoa); ws['!cols'] = [{ wch: 4 }, { wch: 26 }, { wch: 24 }, { wch: 9 }, { wch: 10 }, { wch: 10 }, { wch: 12 }, { wch: 20 }, { wch: 12 }].concat(MET.map(() => ({ wch: 13 })));
+      const ws = XLSX.utils.aoa_to_sheet(aoa); ws['!cols'] = [{ wch: 4 }, { wch: 26 }, { wch: 24 }, { wch: 9 }, { wch: 10 }, { wch: 10 }, { wch: 12 }, { wch: 20 }, { wch: 12 }].concat(MET.map(() => ({ wch: 13 })), [{ wch: 10 }, { wch: 10 }, { wch: 12 }]);
       fmtNota(ws); XLSX.utils.book_append_sheet(wb, ws, course.slice(0, 31));
     });
     const wsR = XLSX.utils.aoa_to_sheet([[JUEGO.titulo + ' · ' + (b.title || code)], ['Exportado: ' + new Date().toLocaleString('es-EC') + (f ? ' · ' + f : '') + (PERIOD ? ' · Periodo ' + PERIOD : '')], [], ['Curso'].concat(HEAD)].concat(resumen));
     wsR['!cols'] = [{ wch: 9 }, { wch: 26 }, { wch: 24 }, { wch: 9 }].concat(HEAD.slice(3).map(() => ({ wch: 13 })));
-    XLSX.utils.book_append_sheet(wb, wsR, 'Resumen');
+    fmtNota(wsR); XLSX.utils.book_append_sheet(wb, wsR, 'Resumen');
     const ia = L.itemAnalysis([...byKey.values()].filter(r => !f || r.course === f));
     if (ia.length) XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Nº', 'Pregunta', '% aciertos', 'Aciertos', 'Respondieron', 'Respuesta correcta', 'Error más común', 'Veces']]
       .concat(ia.map((x, i) => [i + 1, x.question, x.pct, x.ok, x.n, x.correctText, x.topWrong, x.topWrongN || '']))), 'Por pregunta');
@@ -355,7 +370,7 @@ $('btnCopyGameLink').addEventListener('click', function () { const c = $('active
 $('btnCopyExamLink').addEventListener('click', function () { if (code) copy(shortLink(code), this); });
 $('btnTest').addEventListener('click', () => { const q = withDb(new URLSearchParams({ ada: code, prueba: '1' })); window.open(gameBaseUrl() + '?' + q, '_blank'); });
 $('btnLive').addEventListener('click', () => { const q = withDb(new URLSearchParams({ ada: code })); window.open(gameBaseUrl() + 'ranking.html?' + q, '_blank'); });
-['setRanking', 'setOpen', 'setQuestions'].forEach(id => $(id).addEventListener('change', saveSettings));
+['setRanking', 'setOpen', 'setSegundo', 'setQuestions'].forEach(id => $(id).addEventListener('change', saveSettings));
 $('btnEditBank').addEventListener('click', editBank);
 $('btnForget').addEventListener('click', forgetExam);
 $('pFilter').addEventListener('change', renderRows);

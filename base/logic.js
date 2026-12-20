@@ -3,6 +3,8 @@
 
 export const LETTERS = ['A', 'B', 'C', 'D'];
 
+import { notaFinal, primeroNuevas } from './intentos.js';
+
 /* ─── Nota ─── */
 export function computeGrade(correct, total) {
   if (!(total > 0)) return 0;
@@ -45,14 +47,16 @@ export function renderExplanation(text) {
 
 /* ─── Plan de preguntas de un estudiante ───
    Sortea `cuantas` preguntas del banco y baraja las opciones de cada una (salvo las de
-   «todas/ninguna de las anteriores»). Se guarda solo con índices para poder reanudar. */
+   «todas/ninguna de las anteriores»). Se guarda solo con índices para poder reanudar.
+   vistas (Set de enunciados): en el segundo intento se eligen primero las que no salieron. */
 export function correctIndexOf(q) { return (q.answer != null) ? Number(q.answer) : Number(q.correct); }
 export function clampTarget(target, n, max) {
   const top = Math.min(max || n, n), t = Math.round(Number(target));
   return t >= 1 ? Math.min(t, top) : top;
 }
-export function buildPlan(questions, cuantas, rnd = Math.random) {
-  return shuffle(questions.map((_, i) => i), rnd).slice(0, cuantas).map(qi => {
+export function buildPlan(questions, cuantas, rnd = Math.random, vistas = null) {
+  const elegidas = primeroNuevas(questions.map((_, i) => i), i => questions[i].q, vistas, a => shuffle(a, rnd)).slice(0, cuantas);
+  return shuffle(elegidas, rnd).map(qi => {
     const q = questions[qi], ans = correctIndexOf(q);
     const order = q.noShuffle ? q.options.map((_, i) => i) : shuffle(q.options.map((_, i) => i), rnd);
     return { qi, order, answerIdx: order.indexOf(ans) };
@@ -94,7 +98,7 @@ export function buildResultRow({ studentName, studentLastname, course, examId, a
 /* ─── Panel: promedios ─── */
 export function courseAverages(rows) {
   const acc = {};
-  rows.forEach(r => { const c = r.course || '—'; (acc[c] = acc[c] || { course: c, n: 0, sum: 0 }); acc[c].n++; acc[c].sum += Number(r.grade || 0); });
+  rows.forEach(r => { const c = r.course || '—'; (acc[c] = acc[c] || { course: c, n: 0, sum: 0 }); acc[c].n++; acc[c].sum += notaFinal(r); });
   return Object.values(acc).sort((a, b) => a.course.localeCompare(b.course)).map(x => ({ course: x.course, n: x.n, avg: Math.round(x.sum / x.n * 100) / 100 }));
 }
 

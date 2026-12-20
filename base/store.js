@@ -1,20 +1,20 @@
 /* Firebase Realtime Database por REST (sin librerías).
    Compartido entre juegos: bancos/, nominas/, nominas_activo, docente/claveHash.
-   Propio de este juego:   juegos/<JUEGO.id>/notas, ajustes, activa, curso_activo. */
+   Propio de este juego:   juegos/<JUEGO.id>/notas, avances, reinicios, ajustes, activa, curso_activo. */
 import { JUEGO, FIREBASE_DB_URL, FIREBASE_ROOT } from './config.js';
 import { slugify } from './logic.js';
 
 export const DEFAULT_SETTINGS = Object.freeze(Object.assign(
-  { ranking: 'visible', open: true, questions: null },
+  { ranking: 'visible', open: true, questions: null, segundo: true },
   Object.fromEntries((JUEGO.ajustesExtra || []).map(a => [a.clave, a.defecto]))
 ));
 export function fbKey(s) { return slugify(s) || 'x'; }
 export function studentKey(row) { return fbKey((row.course || '') + ' ' + (row.student_lastname || '') + ' ' + (row.student_name || '')); }
 const G = 'juegos/' + fbKey(JUEGO.id) + '/';
 
-async function fb(path, method = 'GET', body) {
+async function fb(path, method = 'GET', body, extra) {
   const url = FIREBASE_DB_URL.replace(/\/+$/, '') + '/' + FIREBASE_ROOT + '/' + path + '.json';
-  const r = await fetch(url, { method, cache: 'no-store', headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined, body: body !== undefined ? JSON.stringify(body) : undefined });
+  const r = await fetch(url, Object.assign({ method, cache: 'no-store', headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined, body: body !== undefined ? JSON.stringify(body) : undefined }, extra || {}));
   if (!r.ok) { let m = 'HTTP ' + r.status; try { const j = await r.json(); if (j && j.error) m += ' · ' + j.error; } catch (e) {} throw new Error(m); }
   return r.status === 204 ? null : r.json();
 }
@@ -36,13 +36,39 @@ export async function listResults(examId) {
   return Object.entries(o || {}).map(([k, v]) => Object.assign({}, v, { id: k }));
 }
 export const saveResult = row => fb(G + 'notas/' + fbKey(row.exam_id) + '/' + studentKey(row), 'PUT', row);
-export async function deleteResults(examId, ids) { for (const id of ids) await fb(G + 'notas/' + fbKey(examId) + '/' + fbKey(id), 'DELETE'); }
-export const deleteAllResults = examId => fb(G + 'notas/' + fbKey(examId), 'DELETE');
+export const getResult = row => fbRetry(G + 'notas/' + fbKey(row.exam_id) + '/' + studentKey(row));
+/* Borrar una nota devuelve los intentos: también se borra el avance que hubiera */
+export async function deleteResults(examId, ids) {
+  for (const id of ids) { await fb(G + 'notas/' + fbKey(examId) + '/' + fbKey(id), 'DELETE'); await deleteAvance(examId, id); }
+}
+export async function deleteAllResults(examId) {
+  for (const n of ['notas/', 'avances/', 'reinicios/']) await fb(G + n + fbKey(examId), 'DELETE');
+}
+
+/* ══════════ Avance de los intentos en curso (de este juego) ══════════
+   avances/<examen>/<estudiante>: ver empaquetar() en intentos.js.
+   reinicios/<examen>/<estudiante> = marca; un avance empezado antes de la marca ya no vale. */
+export const getAvance = (examId, key) => fbRetry(G + 'avances/' + fbKey(examId) + '/' + key);
+/* keepalive: para que llegue aunque se esté cerrando la página (el navegador lo limita a 64 KB) */
+export function saveAvance(examId, key, av, cerrando) {
+  return fb(G + 'avances/' + fbKey(examId) + '/' + key, 'PUT', av, cerrando && JSON.stringify(av).length < 30000 ? { keepalive: true } : null);
+}
+export const getSesion = (examId, key) => fbRetry(G + 'avances/' + fbKey(examId) + '/' + key + '/ses');
+export const deleteAvance = (examId, key) => fb(G + 'avances/' + fbKey(examId) + '/' + key, 'DELETE');
+export async function listAvances(examId) {
+  const o = await fbRetry(G + 'avances/' + fbKey(examId));
+  return Object.entries(o || {}).map(([k, v]) => Object.assign({}, v, { id: k }));
+}
+export const getReinicio = async (examId, key) => str(await fbRetry(G + 'reinicios/' + fbKey(examId) + '/' + key));
+export async function reiniciarIntento(examId, key) {
+  await fb(G + 'reinicios/' + fbKey(examId) + '/' + key, 'PUT', 'r' + Date.now().toString(36));
+  await deleteAvance(examId, key);
+}
 export async function countEveryResult() {
   const all = (await fb(G + 'notas')) || {};
   return Object.values(all).reduce((n, ex) => n + Object.keys(ex || {}).length, 0);
 }
-export const deleteEveryResult = () => fb(G + 'notas', 'DELETE');
+export async function deleteEveryResult() { for (const n of ['notas', 'avances', 'reinicios']) await fb(G + n, 'DELETE'); }
 
 /* ══════════ Bancos (compartidos con todos los juegos y el kart) ══════════ */
 export async function getBank(code) { const b = await fbRetry('bancos/' + fbKey(code)); return b && Array.isArray(b.questions) ? b : null; }
@@ -63,7 +89,7 @@ export async function listBanks() {
 export async function getSettings(examId) { return Object.assign({}, DEFAULT_SETTINGS, (await fbRetry(G + 'ajustes/' + fbKey(examId))) || {}); }
 export function cleanSettings(st) {
   const q = Math.round(Number(st.questions));
-  const s = { ranking: st.ranking === 'off' ? 'off' : 'visible', open: st.open !== false, questions: q >= 1 ? Math.min(JUEGO.maxPreguntas, q) : null };
+  const s = { ranking: st.ranking === 'off' ? 'off' : 'visible', open: st.open !== false, questions: q >= 1 ? Math.min(JUEGO.maxPreguntas, q) : null, segundo: st.segundo !== false };
   (JUEGO.ajustesExtra || []).forEach(a => { const v = String(st[a.clave]); s[a.clave] = a.opciones.some(o => o[0] === v) ? v : a.defecto; });
   return s;
 }

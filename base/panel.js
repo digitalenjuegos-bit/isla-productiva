@@ -370,6 +370,8 @@ $('btnCopyGameLink').addEventListener('click', function () { const c = $('active
 $('btnCopyExamLink').addEventListener('click', function () { if (code) copy(shortLink(code), this); });
 $('btnTest').addEventListener('click', () => { const q = withDb(new URLSearchParams({ ada: code, prueba: '1' })); window.open(gameBaseUrl() + '?' + q, '_blank'); });
 $('btnLive').addEventListener('click', () => { const q = withDb(new URLSearchParams({ ada: code })); window.open(gameBaseUrl() + 'ranking.html?' + q, '_blank'); });
+$('btnSala').hidden = !JUEGO.sala;
+$('btnSala').addEventListener('click', () => { const q = withDb(new URLSearchParams(code ? { ada: code } : {})); window.open(gameBaseUrl() + 'sala.html?' + q, '_blank'); });
 ['setRanking', 'setOpen', 'setSegundo', 'setQuestions'].forEach(id => $(id).addEventListener('change', saveSettings));
 $('btnEditBank').addEventListener('click', editBank);
 $('btnForget').addEventListener('click', forgetExam);

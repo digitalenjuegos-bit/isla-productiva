@@ -13,7 +13,7 @@ export function studentKey(row) { return fbKey((row.course || '') + ' ' + (row.s
 const G = 'juegos/' + fbKey(JUEGO.id) + '/';
 
 async function fb(path, method = 'GET', body, extra) {
-  const url = FIREBASE_DB_URL.replace(/\/+$/, '') + '/' + FIREBASE_ROOT + '/' + path + '.json';
+  const url = FIREBASE_DB_URL.replace(/\/+$/, '') + '/' + FIREBASE_ROOT + '/' + path + '.json' + (extra && extra.mudo ? '?print=silent' : '');
   const r = await fetch(url, Object.assign({ method, cache: 'no-store', headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined, body: body !== undefined ? JSON.stringify(body) : undefined }, extra || {}));
   if (!r.ok) { let m = 'HTTP ' + r.status; try { const j = await r.json(); if (j && j.error) m += ' · ' + j.error; } catch (e) {} throw new Error(m); }
   return r.status === 204 ? null : r.json();
@@ -69,6 +69,18 @@ export async function countEveryResult() {
   return Object.values(all).reduce((n, ex) => n + Object.keys(ex || {}).length, 0);
 }
 export async function deleteEveryResult() { for (const n of ['notas', 'avances', 'reinicios']) await fb(G + n, 'DELETE'); }
+
+/* ══════════ Sala en línea (ver sala.js): solo competencia, nunca notas ══════════ */
+const MUDO = { mudo: true };   /* sin eco en la respuesta, para gastar menos descarga */
+export const getSala = () => fb(G + 'sala/viva');
+export const getSalaId = () => fb(G + 'sala/viva/id');
+export const getSalaQuien = () => fb(G + 'sala/quien');
+export const abrirSala = viva => fb(G + 'sala', 'PUT', { viva }, MUDO);   /* borra la anterior */
+export const cerrarSala = () => fb(G + 'sala', 'DELETE');
+export const saveSalaCampo = (campo, v) => fb(G + 'sala/viva/' + campo, 'PUT', v, MUDO);
+export const saveSalaPos = (jid, txt) => fb(G + 'sala/viva/p/' + jid, 'PUT', txt, MUDO);
+export const saveSalaQuien = (jid, txt) => fb(G + 'sala/quien/' + jid, 'PUT', txt, MUDO);
+export const deleteSalaJugador = async jid => { await fb(G + 'sala/viva/p/' + jid, 'DELETE'); await fb(G + 'sala/quien/' + jid, 'DELETE'); };
 
 /* ══════════ Bancos (compartidos con todos los juegos y el kart) ══════════ */
 export async function getBank(code) { const b = await fbRetry('bancos/' + fbKey(code)); return b && Array.isArray(b.questions) ? b : null; }

@@ -16,6 +16,7 @@ export const JUEGO = {
   maxPreguntas: 20,
   palabraJugador: 'constructor',
   palabraJugadores: 'constructores',
+  sala: { unidad: ' pts' },             /* sala en línea: puntos = valor de la isla */
 
   /* Después de los aciertos (ocultos): mayor valor de la isla y, si empatan, menor tiempo. */
   metricas: [

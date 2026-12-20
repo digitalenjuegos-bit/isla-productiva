@@ -150,3 +150,7 @@ body.libre .ip-proy { opacity: .75; }
 /* Pantalla final: colores de Isla Productiva (mar y pasto) */
 #final.evf { --evf-fondo: radial-gradient(ellipse at 50% 0%, #b9f3e4, transparent 60%), linear-gradient(180deg, #2cc0b0 0%, #1a8f6a 55%, #0f5a46 100%);
   --evf-nota1: #59c8ff; --evf-nota2: #1784d9; --evf-nota3: #0b4a87; --evf-d1: #1784d9; --evf-d2: #1d8a3c; --evf-d3: #b5651d; --evf-d4: #7b3fbf; }
+
+/* Sala en línea */
+.sala-chip { left: auto; right: 12px; }
+@media (max-width: 900px) { .sala-chip { right: 8px; top: 54px; } }

@@ -195,3 +195,37 @@ body.ev-live { background: #0d1b4a; color: #fff; }
 .ev-estado-luz { width: 14px; height: 14px; border-radius: 50%; background: #aaa; }
 .ev-estado.on .ev-estado-luz { background: #22a957; box-shadow: 0 0 0 4px rgba(34,169,87,.2); } .ev-estado.off .ev-estado-luz { background: #d33a3a; box-shadow: 0 0 0 4px rgba(211,58,58,.2); }
 .ev-estado-btns { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* ══════════ Sala en línea ══════════ */
+.sala-cerrada { z-index: 93; } .sala-cerrada .ev-card { text-align: center; } .sala-cerrada .ev-row { justify-content: center; }
+.sala-espera { z-index: 80; } .sala-espera .ev-card { text-align: center; }
+.sala-n { font: 900 24px var(--ev-fuente); margin: 8px 0; }
+.sala-lista { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; max-height: 40vh; overflow: auto; }
+.sala-lista span { background: #eef3ff; border-radius: 14px; padding: 4px 12px; font-weight: 700; } .sala-lista .yo { background: var(--ev-azul); color: #fff; }
+.sala-aviso { background: #fff3cd; color: #5c4400; border-radius: 10px; padding: 8px 12px; }
+.sala-cuenta { position: fixed; inset: 0; z-index: 85; display: flex; align-items: center; justify-content: center; pointer-events: none; }
+.sala-cuenta b { font: 900 clamp(90px, 24vw, 200px) var(--ev-fuente); color: #fff; text-shadow: 0 8px 0 #1a4f9c, 0 14px 30px rgba(0, 0, 0, .5); animation: salaCuenta .85s ease-out; }
+@keyframes salaCuenta { from { transform: scale(1.7); opacity: 0; } 35% { opacity: 1; } to { transform: scale(1); } }
+.sala-pag [hidden] { display: none !important; }
+.sala-abrir { margin: 24px auto; max-width: 640px; color: var(--ev-texto); display: grid; gap: 14px; } .sala-abrir label { display: grid; gap: 4px; font-weight: 800; } .sala-abrir select { padding: 10px; font-size: 16px; width: 100%; }
+#sAvisos p { margin: 0 0 6px; background: #fff3cd; color: #5c4400; border-radius: 10px; padding: 8px 12px; }
+.sala-enlace { font-size: clamp(16px, 2vw, 26px); font-weight: 800; overflow-wrap: anywhere; color: #ffe07a; }
+.sala-grande { font-size: clamp(20px, 3vw, 34px); font-weight: 800; margin: 10px 0; } .sala-grande b { font-size: 2.2em; }
+.sala-nombres { display: flex; flex-wrap: wrap; gap: 10px; } .sala-nombres span { background: rgba(255, 255, 255, .1); border-left: 8px solid var(--c); border-radius: 10px; padding: 8px 16px; font: 800 clamp(16px, 2vw, 26px) var(--ev-fuente); }
+.sala-resumen { font-weight: 800; color: #b8c6ff; margin: 12px 0 8px; } .sala-red { color: #8fa0dd; font-size: 13px; } .sala-red.off { color: #ffb3b3; }
+.sala-vivo { display: grid; grid-template-columns: 1.6fr 1fr; gap: 16px; }
+.sala-monte { position: relative; height: 66vh; border-radius: 16px; overflow: hidden; background: linear-gradient(#141a4a, #7a5ad0 30%, #ff9f6b 55%, #6fd0ff 80%, #7bc74d 97%); } .sala-monte em { position: absolute; top: 4px; left: 50%; transform: translateX(-50%); font-size: 26px; font-style: normal; }
+.sala-marca { position: absolute; transform: translate(-50%, 50%); transition: bottom 1.5s linear; display: flex; flex-direction: column; align-items: center; }
+.sala-marca i { width: 26px; height: 26px; border-radius: 50%; background: var(--c); border: 3px solid #fff; box-shadow: 0 3px 8px rgba(0, 0, 0, .4); } .sala-marca.primero i { border-color: #ffd23f; box-shadow: 0 0 0 5px rgba(255, 210, 63, .5); }
+.sala-marca span { font: 800 12px var(--ev-fuente); background: rgba(13, 27, 74, .75); border-radius: 8px; padding: 1px 6px; white-space: nowrap; } .sala-marca.off { opacity: .35; } .sala-marca.mudo span { visibility: hidden; }
+.sala-tabla { list-style: none; margin: 0; padding: 0; height: 66vh; overflow: auto; } .sala-tabla li { display: grid; grid-template-columns: 34px 18px 1fr auto; gap: 8px; align-items: center; background: rgba(255, 255, 255, .08); border-radius: 10px; padding: 7px 12px; margin: 0 0 5px; font-size: clamp(14px, 1.4vw, 20px); }
+.sala-tabla i { width: 16px; height: 16px; border-radius: 50%; background: var(--c); } .sala-tabla em { font-style: normal; font-weight: 800; } .sala-tabla .off { opacity: .5; }
+.sala-tabla .top1 { background: rgba(255, 215, 0, .25); } .sala-tabla .top2 { background: rgba(200, 210, 230, .22); } .sala-tabla .top3 { background: rgba(205, 127, 50, .25); }
+.sala-podio { display: flex; justify-content: center; align-items: flex-end; gap: 14px; margin: 14px 0; } .sala-podio div { background: rgba(255, 255, 255, .12); border-radius: 14px 14px 0 0; padding: 12px 22px; text-align: center; font-size: clamp(18px, 2.2vw, 30px); display: grid; justify-items: center; gap: 4px; }
+.sala-podio i { width: 44px; height: 44px; border-radius: 50%; background: var(--c); border: 4px solid #fff; } .sala-podio .p1 { order: 2; padding-bottom: 46px; background: rgba(255, 215, 0, .28); } .sala-podio .p2 { order: 1; padding-bottom: 26px; } .sala-podio .p3 { order: 3; }
+@media (max-width: 800px) { .sala-vivo { grid-template-columns: 1fr; } .sala-monte { height: 50vh; } .sala-tabla { height: auto; } }
+/* Recuadro del juego con el lugar en la sala (sala-hud.js). Cada juego lo ubica con .sala-chip en su hoja */
+.sala-chip { position: fixed; left: 14px; top: 10px; z-index: 12; min-width: 170px; background: rgba(255, 255, 255, .92); border-radius: 12px; padding: 8px 12px; font: 700 13px var(--ev-fuente); color: #2b2d42; box-shadow: 0 3px 10px rgba(0, 0, 0, .15); pointer-events: none; }
+.sala-chip b { font-size: 15px; } .sala-chip ol { list-style: none; margin: 4px 0 0; padding: 0; } .sala-chip li { display: flex; justify-content: space-between; gap: 12px; padding: 1px 0; } .sala-chip li.yo { color: #c2410c; } .sala-chip em { font-style: normal; white-space: nowrap; }
+.sala-fin { text-align: center; } .sala-fin h3 { margin: 0 0 6px; } .sala-fin p { margin: 4px 0; } .sala-fin p:first-of-type { font-weight: 800; }
+@media (max-width: 900px) { .sala-chip { min-width: 0; padding: 5px 9px; } .sala-chip ol { display: none; } }

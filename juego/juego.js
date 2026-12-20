@@ -12,6 +12,8 @@
 import * as THREE from 'three';
 import { iniciarEvaluacion } from '../base/estudiante.js';
 import { JUEGO, LS } from '../base/config.js';
+import { entrarSala, cuentaAtras, avisoCerrada, vigilarCierre } from '../base/sala.js';
+import { tableroSala, tarjetaSala, textoFin, textoCerrada } from '../base/sala-hud.js';
 import * as Store from '../base/store.js';
 import * as L from '../base/logic.js';
 import * as M from './mundo.js';
@@ -115,6 +117,9 @@ const sesion = await iniciarEvaluacion({
   alAbrirDocente: () => { pausado = true; if (document.pointerLockElement) document.exitPointerLock(); },
   alCerrarDocente: () => { pausado = false; }
 });
+/* Sala en línea: si el docente abrió una, aquí se espera la salida. null = partida normal, como siempre */
+const sala = await entrarSala({ sesion });
+if (sala && sala.salida) await cuentaAtras(x => (x === 'ya' ? sonar.lote : sonar.reloj)());
 $('portada').hidden = true; $('ipComoCapa').hidden = true;
 document.body.classList.remove('en-portada');
 enJuego = true; aplicarCalidad();
@@ -126,7 +131,7 @@ PROYECTOS.forEach(p => { Object.keys(p.req).forEach(m => { p.req[m] *= ESCALA; }
 const respondidas = new Set(sesion.respondidas.map(a => a.pos));
 const st = Object.assign({ fase: 'pregunta', qPos: null, inv: { madera: 4, piedra: 0, ladrillo: 0, vidrio: 0 }, bloques: {}, quitados: [], tiempoMs: 0, buildLeft: 0, loteOk: false,
   pos: [C + 0.5, M.SUELO + 0.01, C + 0.5], yaw: 0, pitch: -0.25 }, sesion.estadoGuardado || {});
-let terminado = false;
+let terminado = false, cerrada = false;   /* cerrada: el docente cerró la sala */
 const guardar = () => { if (!terminado) sesion.guardarEstado(st); };
 let matSel = 'madera', modo = 'romper';
 
@@ -321,7 +326,7 @@ function avisoCosto(m, x, z) {
   if (otro) avisar('Costo de oportunidad: este ' + nombre + ' ya no podrá ir ' + (art(otro.p.nombre) === 'la ' ? 'a la ' : 'al ') + otro.p.nombre + '.');
 }
 const enIsla = () => st.fase === 'construir' || st.fase === 'libre';
-const jugando = () => enIsla() && !pausado;
+const jugando = () => enIsla() && !pausado && !cerrada;
 
 /* Computador: clic para capturar el ratón; izq. rompe, der. pone; WASD, espacio, 1–4, Enter = LISTO */
 canvas.addEventListener('mousedown', e => {
@@ -345,7 +350,7 @@ document.addEventListener('mousemove', e => {
 });
 document.addEventListener('pointerlockchange', () => { $('ipAyuda').hidden = !!document.pointerLockElement || TACTIL || !enIsla(); });
 addEventListener('keydown', e => {
-  if (!$('ipCapa').hidden || e.altKey || pausado || /^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(e.target.tagName)) return;
+  if (cerrada || !$('ipCapa').hidden || e.altKey || pausado || /^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(e.target.tagName)) return;
   if (/^Digit[1-4]$/.test(e.code)) { matSel = ORDEN[+e.code.slice(5) - 1]; actualizarHud(); return; }
   if (e.code === 'Enter' && st.fase === 'construir') { st.buildLeft = 0; return; }
   if (e.code === 'KeyV' && enIsla()) { cambiarVista(); return; }
@@ -432,13 +437,14 @@ function actualizarHud() {
   $('ipTactil').hidden = !TACTIL || !enIsla();
   $('ipDeshacer').disabled = !hist.length;
 }
-function avisar(t) { let a = $('ev-toast'); if (!a) { a = el('div'); a.id = 'ev-toast'; document.body.append(a); } a.textContent = t; a.classList.add('show'); clearTimeout(avisar.h); avisar.h = setTimeout(() => a.classList.remove('show'), 1500); }
+function avisar(t, ms = 1500) { let a = $('ev-toast'); if (!a) { a = el('div'); a.id = 'ev-toast'; document.body.append(a); } a.textContent = t; a.classList.add('show'); clearTimeout(avisar.h); avisar.h = setTimeout(() => a.classList.remove('show'), ms); }
 
 /* ══════════ Rondas: pregunta → lote → construir ══════════ */
 const capa = $('ipCapa'), card = $('ipCard');
 function abrir(...hijos) { if (document.pointerLockElement) document.exitPointerLock(); teclas.clear(); card.textContent = ''; card.append(...hijos); capa.hidden = false; actualizarHud(); }
 function cerrar() { capa.hidden = true; }
 function siguiente() {
+  if (cerrada) return;
   const p = sesion.preguntas.find(x => !respondidas.has(x.pos));
   if (!p) return finalizar();
   st.fase = 'pregunta'; st.qPos = p.pos; guardarPos(); guardar();
@@ -447,7 +453,7 @@ function siguiente() {
   abrir(el('h2', null, 'PREGUNTA ' + (respondidas.size + 1) + ' DE ' + sesion.preguntas.length), el('p', 'ip-q', p.q), ops);
 }
 function responder(p, i, botones) {
-  if (respondidas.has(p.pos)) return;
+  if (cerrada || respondidas.has(p.pos)) return;
   const r = sesion.responder(p.pos, i);
   respondidas.add(p.pos); st.fase = 'lote'; st.loteOk = r.ok; guardar();
   (r.ok ? sonar.acierto : sonar.fallo)();
@@ -458,6 +464,7 @@ function responder(p, i, botones) {
   seguir.addEventListener('click', mostrarLote); fila.append(seguir); card.append(fila); seguir.focus();
 }
 function mostrarLote() {
+  if (cerrada) return;
   st.fase = 'lote';
   const tomar = (lote, dejo) => {
     Object.entries(lote).forEach(([m, n]) => { st.inv[m] = (st.inv[m] || 0) + n; st.recibido = st.recibido || {}; st.recibido[m] = (st.recibido[m] || 0) + n; });
@@ -481,6 +488,7 @@ function mostrarLote() {
   }
 }
 function empezarConstruir(seguir) {
+  if (cerrada) return;
   if (!seguir) { st.fase = 'construir'; st.buildLeft = SEG; guardar(); }
   cerrar(); actualizarHud();
 }
@@ -488,16 +496,34 @@ $('ipListo').addEventListener('click', () => { if (st.fase === 'construir') st.b
 $('ipDeshacer').addEventListener('click', () => { if (jugando()) deshacer(); });
 $('ipAyuda').addEventListener('click', () => { if (jugando()) canvas.requestPointerLock(); });
 
+/* ══════════ Sala en línea ══════════ */
+const tablero = sala ? tableroSala(sala, { alTerminar: s => { if (!terminado) avisar(textoFin(s), 7000); } }) : null;
+function iniciarSala() {
+  if (!sala) return;
+  /* El docente cerró la sala: con todo respondido se registra la nota; si faltan preguntas, queda guardado sin nota */
+  sala.alCerrarse(() => {
+    tablero.quitar(); if (terminado) return;
+    $('ipAjCapa').hidden = true;
+    if (respondidas.size >= sesion.preguntas.length) { finalizar(); return; }
+    guardarPos(); guardar(); cerrada = true; cerrar(); teclas.clear(); mantener = null;
+    if (document.pointerLockElement) document.exitPointerLock();
+    renderer.setAnimationLoop(null);
+    avisoCerrada(textoCerrada(respondidas.size, sesion.preguntas.length));
+  });
+  sala.mover(() => ({ lugar: 0, dx: 0, dy: 0, puntos: evaluar().valor, prog: respondidas.size / sesion.preguntas.length, llegada: 0 }));
+}
+
 async function finalizar() {
   if (terminado) return;
   st.fase = 'fin'; guardar(); terminado = true; cerrar(); if (document.pointerLockElement) document.exitPointerLock();
-  const ev = evaluar();
+  const ev = evaluar(), salaTermina = sala ? sala.terminar() : null;   /* en paralelo: no demora ni condiciona la nota */
   /* Experiencia: el valor de la isla se suma al perfil del constructor */
   const antes = P.nivelDe(st.xpDada ? perfil.xp - ev.valor : perfil.xp);
   if (!st.xpDada) { perfil.xp += ev.valor; perfil.partidas = (perfil.partidas || 0) + 1; st.xpDada = true; sesion.guardarEstado(st); }   /* nunca se suma dos veces */
   const ahora = P.nivelDe(perfil.xp);
   P.guardar(sesion.estudiante, perfil, sesion.prueba);   /* antes de enviar la nota, por si se cierra la pestaña */
   const res = await sesion.terminar({ metricas: { valor: ev.valor, timeMs: Math.round(st.tiempoMs), nivel: ahora.n } });
+  if (tablero) tablero.quitar();
   $('juego').hidden = true; renderer.setAnimationLoop(null);
   const proy = ev.estado.filter(x => x.ok).map(x => x.p.nombre);
   sesion.mostrarResumen($('final'), res, { titulo: proy.length ? '¡ISLA CONSTRUIDA!' : 'ISLA TERMINADA', subtitulo: proy.length ? 'Proyectos completos: ' + proy.join(', ') + '.' : 'Respondiste las preguntas y construiste tu isla.',
@@ -508,6 +534,7 @@ async function finalizar() {
   $('final').querySelector('#ev-home')?.insertAdjacentElement('beforebegin', libre);
   mostrarConstructor(ev.valor, antes, ahora);
   mostrarEconomia(ev);
+  if (salaTermina) salaTermina.then(s => { const t = tarjetaSala(tablero.fin || s); if (t) $('final').append(t); }).catch(() => {});
 }
 
 /* Tu puesto en el ranking de esta ADA (solo el propio; el ranking proyectado muestra el top 10) */
@@ -549,15 +576,18 @@ function mostrarEconomia(ev) {
 }
 
 /* Isla libre: después de terminar, construir sin nota ni reloj mientras los demás acaban */
-let bucleJuego = null;
+let bucleJuego = null, dejarDeVigilar = null;
 function entrarLibre() {
   st.fase = 'libre'; ORDEN.forEach(m => { st.inv[m] = 99; }); hist.length = 0;
   $('final').hidden = true; $('juego').hidden = false;
   $('ipListo').textContent = 'SALIR ▸'; document.body.classList.add('libre');
   ultimo = performance.now(); renderer.setAnimationLoop(bucleJuego); actualizarHud(); $('ipRonda').textContent = 'LIBRE';
   avisar('Isla libre: construye lo que quieras. Esto ya no cuenta para tu nota.');
+  /* Al cerrar la sala también se acaba la isla libre */
+  if (sala) dejarDeVigilar = vigilarCierre(sala.id, () => { salirLibre(); $('final').querySelector('.ip-libre-btn')?.remove(); avisar('Tu docente cerró la sala. Tu nota ya está registrada.', 6000); });
 }
 function salirLibre() {
+  if (dejarDeVigilar) { dejarDeVigilar(); dejarDeVigilar = null; }
   st.fase = 'fin'; if (document.pointerLockElement) document.exitPointerLock(); teclas.clear();
   renderer.setAnimationLoop(null); $('juego').hidden = true; $('final').hidden = false; window.scrollTo(0, 0);
 }
@@ -643,11 +673,11 @@ $('ajCerrar').addEventListener('click', () => { $('ipAjCapa').hidden = true; pau
 if (!st.celebrados) st.celebrados = evaluar().estado.filter(x => x.ok).map(x => x.p.nombre);
 if (st.tercera == null && AJ.atras) tercera = true;
 if (tercera) { tercera = false; cambiarVista(); }
-actualizarHud();
+actualizarHud(); iniciarSala();
 if (st.fase === 'pregunta' && st.qPos != null && respondidas.has(st.qPos)) {
   st.fase = 'lote'; const a = sesion.respondidas.find(x => x.pos === st.qPos); st.loteOk = !!(a && a.ok);
 }
 if (st.fase === 'lote' && respondidas.size) mostrarLote();
 else if (st.fase === 'construir') empezarConstruir(true);
 else siguiente();
-window.__isla = { st, evaluar, sesion, romper, poner, pos, teclas, M, girar(y, p) { yaw = y; pitch = p; }, get yaw() { return yaw; }, perfil, cambiarVista, vivos, mira, camera, deshacer, hist, AJ, get calidad() { return calidadAuto; }, entrarLibre };   /* solo para pruebas */
+window.__isla = { sala, get respondidas() { return respondidas; }, st, evaluar, sesion, romper, poner, pos, teclas, M, girar(y, p) { yaw = y; pitch = p; }, get yaw() { return yaw; }, perfil, cambiarVista, vivos, mira, camera, deshacer, hist, AJ, get calidad() { return calidadAuto; }, entrarLibre };   /* solo para pruebas */

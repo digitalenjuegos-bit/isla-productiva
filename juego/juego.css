@@ -154,3 +154,9 @@ body.libre .ip-proy { opacity: .75; }
 /* Sala en línea */
 .sala-chip { left: auto; right: 12px; }
 @media (max-width: 900px) { .sala-chip { right: 8px; top: 54px; } }
+
+/* ── Materiales dibujados con sus modelos 3D ── */
+.ip-mat i { width: 38px; height: 38px; margin-bottom: -2px; border-radius: 0; background: center / contain no-repeat; box-shadow: none; transform: none; }
+.ip-mat b { top: 24px; right: 4px; }
+.ip-lote-dib { display: flex; justify-content: center; margin-bottom: 6px; } .ip-lote-dib img { width: 52px; height: 52px; margin: 0 -5px; }
+@media (max-width: 520px) { .ip-mat i { width: 32px; height: 32px; } .ip-mat b { top: 3px; } }

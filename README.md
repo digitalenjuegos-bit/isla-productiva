@@ -31,12 +31,9 @@ No usa nombres, imágenes, sonidos ni elementos de ningún juego comercial.
 
 ## Probar
 
-```
-python3 qa/fake-firebase.py 8766
-python3 -m http.server 8771
-```
-
-Abrir `http://localhost:8771/?db=http://localhost:8766` (necesita un banco y una nómina en el servidor falso).
+`node qa/probar.mjs` levanta la página (8777) y un Firebase imitado (8776) con datos ficticios.
+Abrir `http://localhost:8777/?db=http://localhost:8776`. Visor de modelos: `http://localhost:8777/qa/modelos.html?ver=trajes`
+(también `poses`, `bloques`, `naturaleza`, `maquetas`, `mar`).
 Three.js 0.160 se carga desde jsDelivr, como en el kart.
 
 ## Niveles, trajes y efectos
@@ -56,3 +53,11 @@ Three.js 0.160 se carga desde jsDelivr, como en el kart.
 - Aviso de costo de oportunidad al poner ladrillo o vidrio, y resumen final «La economía de tu isla»: lotes elegidos y renunciados, bienes escasos usados, proyectos sin terminar.
 - Al terminar: puesto propio en la ADA y botón «Seguir construyendo (sin nota)» (isla libre, sin reloj ni guardado).
 - Ranking proyectado: solo el top 10 (`rankingMax` en base/config.js).
+
+## Modelos 3D (Blender)
+
+- Se generan sin abrir la ventana: `/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python-exit-code 1 -P modelos/personaje.py` (y `modelos/mundo.py`). Salen en `juego/modelos/*.glb`; `modelos/comun.py` es el taller compartido.
+- `juego/modelos3d.js` los carga, `juego/mundo.js` los dibuja atados a su celda (choque, mira y valor dependen solo de la cuadrícula) y `juego/entorno.js` pone nubes, islotes, velero, maquetas y sombras.
+- Si un GLB no carga, el juego sigue con los bloques planos y la figura de cajas.
+- Calidad alta: todo con sombras. Media: sin sombras. Baja: copas planas, sin adornos ni nubes.
+- Los iconos `ic-*.png` son fotos de los bloques (visor, `?ver=icono&m=madera`).

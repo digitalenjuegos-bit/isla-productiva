@@ -21,6 +21,8 @@ import * as L from '../base/logic.js';
 import * as M from './mundo.js';
 import * as P from './perfil.js';
 import { crearConstructor, vitrina } from './avatar.js';
+import { cargar } from './modelos3d.js';
+import { armarEntorno } from './entorno.js';
 import { sonar, alternarMudo, estaMudo } from './sonido.js';
 
 const $ = id => document.getElementById(id);
@@ -65,12 +67,14 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xbfe8ff); scene.fog = new THREE.Fog(0xbfe8ff, 26, 60);
 const camera = new THREE.PerspectiveCamera(70, 1, 0.05, 160);
 camera.rotation.order = 'YXZ';
-scene.add(new THREE.HemisphereLight(0xffffff, 0x8aa070, 1.7));
-const sol = new THREE.DirectionalLight(0xffffff, 1.0); sol.position.set(20, 40, 10); scene.add(sol);
-const agua = new THREE.Mesh(new THREE.PlaneGeometry(240, 240), new THREE.MeshLambertMaterial({ color: 0x4fb0e6, transparent: true, opacity: 0.82 }));
+scene.add(new THREE.HemisphereLight(0xffffff, 0x9fb488, 1.5));
+const sol = new THREE.DirectionalLight(0xfff6e4, 1.75); sol.position.set(20, 40, 10); scene.add(sol);
+const agua = new THREE.Mesh(new THREE.PlaneGeometry(900, 900), new THREE.MeshLambertMaterial({ color: 0x4fb0e6, transparent: true, opacity: 0.82 }));
 agua.rotation.x = -Math.PI / 2; agua.position.set(M.W / 2, M.AGUA + 0.85, M.D / 2); scene.add(agua);
 M.generar();
 M.construirTodo(scene);
+const entorno = armarEntorno({ scene, camera, renderer, sol, C });   /* nubes, islotes, velero, maquetas y sombras */
+const reconstruir = () => { M.construirTodo(scene); entorno.sombras(); };
 function ajustarTamano() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
 addEventListener('resize', ajustarTamano); ajustarTamano();
 
@@ -84,7 +88,12 @@ function aplicarCalidad() {
   renderer.setPixelRatio(c.px); ajustarTamano();
   if (enJuego) { scene.fog.near = c.cerca; scene.fog.far = c.lejos; camera.far = c.lejos + 8; }
   camera.fov = AJ.fov; camera.updateProjectionMatrix();
+  const q = AJ.calidad === 'auto' ? calidadAuto : AJ.calidad;
+  entorno.calidad(q); if (M.usarModelos(q === 'baja' ? 1 : 2)) reconstruir();
 }
+/* Los modelos llegan después: mientras tanto (o si fallan) se ven los bloques planos */
+cargar('mundo').then(ok => { if (ok) { entorno.poner(); aplicarCalidad(); } });
+const conPersonaje = cargar('personaje');
 /* Calidad automática: si el equipo no llega a ~28 cuadros por segundo, baja un nivel (nunca sube sola) */
 const medidor = { t0: 0, cuadros: 0 };
 function medirRendimiento(now) {
@@ -106,6 +115,7 @@ renderer.setAnimationLoop(now => {
   const a = now / 14000;
   camera.position.set(C + Math.cos(a) * 40, 24, C + Math.sin(a) * 40);
   camera.lookAt(C, M.SUELO - 1, C);
+  entorno.mover(now, true);
   renderer.render(scene, camera);
 });
 $('ipComo').addEventListener('click', () => { $('ipComoCapa').hidden = false; });
@@ -141,13 +151,14 @@ let matSel = 'madera', modo = 'romper';
 /* Perfil del constructor (experiencia y apariencia, de una ADA a otra) */
 const perfil = await P.cargar(sesion.estudiante, sesion.prueba);
 let fig = crearConstructor(P.apariencia(perfil.apariencia)); fig.grupo.visible = false; scene.add(fig.grupo);
+conPersonaje.then(ok => { if (!ok) return; scene.remove(fig.grupo); fig = crearConstructor(P.apariencia(perfil.apariencia)); fig.grupo.visible = false; scene.add(fig.grupo); });
 let tercera = !!st.tercera;
 
 /* Lo que el estudiante ya cambió en este equipo (al reanudar) */
 if (st.quitados.length || Object.keys(st.bloques).length) {
   st.quitados.forEach(k => { const [x, y, z] = k.split(',').map(Number); M.set(x, y, z, M.B.AIRE); });
   Object.entries(st.bloques).forEach(([k, m]) => { const [x, y, z] = k.split(',').map(Number); M.set(x, y, z, MATS[m].bloque); });
-  M.construirTodo(scene);
+  reconstruir();
 }
 
 /* Parcelas de proyectos: piso de color y letrero */
@@ -165,6 +176,7 @@ PROYECTOS.forEach(p => {
   borde.position.copy(piso.position); scene.add(borde);
   const l = letrero(p.nombre + ' +' + p.bono, p.color); l.position.set(p.x0 + 2, M.SUELO + 4.2, p.z0 + 2); scene.add(l);
 });
+entorno.proyectos(PROYECTOS);
 const marco = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1.004, 1.004, 1.004)), new THREE.LineBasicMaterial({ color: 0x1b2540 }));
 marco.visible = false; scene.add(marco);
 
@@ -215,7 +227,7 @@ const atras = new THREE.Vector3();
 /* Punto de giro de la vista desde atrás: sobre la cabeza, o a la altura de los ojos si arriba hay hojas o techo */
 const pivoteY = () => M.solido(M.get(Math.floor(pos.x), Math.floor(pos.y + OJO + 0.5), Math.floor(pos.z))) ? pos.y + OJO : pos.y + OJO + 0.5;
 function camara(dt) {
-  fig.grupo.visible = tercera;
+  fig.grupo.visible = tercera; entorno.sombraDe(tercera ? pos : null);
   if (!tercera) { camera.position.set(pos.x, pos.y + OJO, pos.z); camera.rotation.set(pitch, yaw, 0); return; }
   /* Vista desde atrás: la cámara sigue al constructor a 3,6 bloques */
   camera.rotation.set(pitch, yaw, 0); camera.getWorldDirection(atras);
@@ -248,7 +260,8 @@ function particulas(x, y, z, color, n, { rapidez = 3, vida = 0.7, grav = 14, arr
     scene.add(m);
   }
 }
-function fantasma(x, y, z, color) {   /* el bloque se encoge y oscurece antes de desaparecer */
+function fantasma(x, y, z, color, copia) {   /* el bloque se encoge antes de desaparecer */
+  if (copia) { copia.position.set(x + 0.5, y + 0.5, z + 0.5); scene.add(copia); vivos.push({ m: copia, v: new THREE.Vector3(), vida: 0.18, t: 0, grav: 0, encoge: true }); return; }
   const m = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({ color, transparent: true }));
   m.position.set(x + 0.5, y + 0.5, z + 0.5); scene.add(m);
   vivos.push({ m, v: new THREE.Vector3(), vida: 0.18, t: 0, grav: 0, encoge: true });
@@ -256,14 +269,14 @@ function fantasma(x, y, z, color) {   /* el bloque se encoge y oscurece antes de
 function moverParticulas(dt) {
   for (let i = vivos.length - 1; i >= 0; i--) {
     const p = vivos[i]; p.t += dt;
-    if (p.encoge) { const k = Math.max(0.01, 1 - p.t / p.vida); p.m.scale.setScalar(k); p.m.material.opacity = k; }
+    if (p.encoge) { const k = Math.max(0.01, 1 - p.t / p.vida); p.m.scale.setScalar(k); if (p.m.material) p.m.material.opacity = k; }
     else { p.v.y -= p.grav * dt; p.m.position.addScaledVector(p.v, dt); p.m.rotation.x += dt * 6; p.m.rotation.y += dt * 5; }
-    if (p.t >= p.vida) { scene.remove(p.m); if (p.encoge) { p.m.geometry.dispose(); p.m.material.dispose(); } vivos.splice(i, 1); }
+    if (p.t >= p.vida) { scene.remove(p.m); if (p.encoge && p.m.geometry) { p.m.geometry.dispose(); p.m.material.dispose(); } vivos.splice(i, 1); }
   }
 }
 const FUEGOS = [0xff5a5f, 0xffd23f, 0x3fd0c9, 0x9b7bff, 0x7ee36b];
 function celebrar(p) {
-  sonar.proyecto();
+  sonar.proyecto(); entorno.completar(p.nombre);
   const cx = p.x0 + 2, cz = p.z0 + 2;
   for (let k = 0; k < 4; k++) setTimeout(() => particulas(cx + (Math.random() - 0.5) * 3, M.SUELO + 5 + Math.random() * 2, cz + (Math.random() - 0.5) * 3, FUEGOS[(k + p.bono) % FUEGOS.length], 34, { rapidez: 5, vida: 1.3, grav: 4, arriba: 1 }), k * 220);
   const f = $('ipFiesta'); f.textContent = '¡' + p.nombre + ' completa! +' + p.bono; f.style.setProperty('--c', hex(p.color));
@@ -282,8 +295,9 @@ function romper() {
   if (st.bloques[k]) { st.inv[st.bloques[k]]++; delete st.bloques[k]; }
   else { st.quitados.push(k); const m = RECOLECTA[t]; if (m) { st.inv[m]++; paso.gano = m; avisar('+1 ' + MATS[m].nombre.toLowerCase()); sonar.recolectar(); } }
   recordar(paso);
-  M.set(h.x, h.y, h.z, M.B.AIRE); M.actualizarEn(scene, h.x, h.z);
-  fantasma(h.x, h.y, h.z, color); particulas(h.x + 0.5, h.y + 0.5, h.z + 0.5, color, 12);
+  const copia = M.copiaModelo(t, h.x, h.y, h.z);
+  M.set(h.x, h.y, h.z, M.B.AIRE); M.actualizarEn(scene, h.x, h.z); entorno.sombras();
+  fantasma(h.x, h.y, h.z, color, copia); particulas(h.x + 0.5, h.y + 0.5, h.z + 0.5, color, 12);
   actualizarHud(); guardar();
 }
 function poner() {
@@ -292,7 +306,7 @@ function poner() {
   if (!M.dentro(x, y, z) || dentroJugador(x, y, z)) return;
   if ((st.inv[matSel] || 0) <= 0) { sonar.nada(); avisar('No te queda ' + MATS[matSel].nombre.toLowerCase() + '. Rompe troncos o rocas, o elige otro material.'); return; }
   st.inv[matSel]--; st.bloques[x + ',' + y + ',' + z] = matSel; recordar({ tipo: 'poner', x, y, z, m: matSel });
-  M.set(x, y, z, MATS[matSel].bloque); M.actualizarEn(scene, x, z); sonar.poner();
+  M.set(x, y, z, MATS[matSel].bloque); M.actualizarEn(scene, x, z); entorno.sombras(); sonar.poner();
   if (st.fase === 'construir') avisoCosto(matSel, x, z);
   particulas(x + 0.5, y + 0.05, z + 0.5, MATS[matSel].color, 6, { rapidez: 1.6, vida: 0.4, arriba: 1 });
   actualizarHud(); revisarProyectos(); guardar();
@@ -315,7 +329,7 @@ function deshacer() {
     }
     M.set(p.x, p.y, p.z, p.t);
   }
-  M.actualizarEn(scene, p.x, p.z); sonar.poner(); actualizarHud(); guardar();
+  M.actualizarEn(scene, p.x, p.z); entorno.sombras(); sonar.poner(); actualizarHud(); guardar();
 }
 /* Aviso de costo de oportunidad al usar un bien escaso */
 const art = n => (n === 'Escuela' || n === 'Granja') ? 'la ' : 'el ';
@@ -430,7 +444,8 @@ function actualizarHud() {
     const b = el('button', 'ip-mat' + (m === matSel ? ' sel' : '') + (st.inv[m] ? '' : ' cero')); b.type = 'button';
     b.style.setProperty('--c', hex(MATS[m].color));
     if (!TACTIL) b.append(el('em', null, String(n + 1)));
-    b.append(el('i'), el('b', null, String(st.inv[m] || 0)), el('span', null, MATS[m].nombre));
+    const ico = el('i'); ico.style.backgroundImage = 'url(juego/modelos/ic-' + m + '.png)';
+    b.append(ico, el('b', null, String(st.inv[m] || 0)), el('span', null, MATS[m].nombre));
     b.title = MATS[m].nombre;
     b.addEventListener('click', () => { matSel = m; if (TACTIL && modo === 'romper') cambiarModo(); actualizarHud(); });
     inv.append(b);
@@ -480,6 +495,7 @@ function mostrarLote() {
     const lotes = el('div', 'ip-lotes');
     [a, b].forEach((l, n) => {
       const otro = n ? a : b, btn = el('button', 'ip-lote', 'LOTE ' + 'AB'[n] + ': ' + textoLote(l)); btn.type = 'button';
+      const dib = el('div', 'ip-lote-dib'); Object.entries(l).forEach(([m, c]) => { for (let i = 0; i < c; i++) { const im = el('img'); im.src = 'juego/modelos/ic-' + m + '.png'; im.alt = ''; dib.append(im); } }); btn.prepend(dib);
       btn.append(el('small', null, 'Costo de oportunidad: renuncias a ' + textoLote(otro)));
       btn.addEventListener('click', () => tomar(l, otro)); lotes.append(btn);
     });
@@ -654,7 +670,7 @@ bucleJuego = now => {
   if (st.fase === 'construir' && seg <= 5 && seg > 0 && seg !== camara.ultimoSeg) sonar.reloj();
   camara.ultimoSeg = seg;
   moverParticulas(dt / 1000);
-  camara(dt / 1000);
+  camara(dt / 1000); entorno.mover(now);
   const h = enIsla() ? mira() : null;
   marco.visible = !!h; if (h) marco.position.set(h.x + 0.5, h.y + 0.5, h.z + 0.5);
   $('ipReloj').textContent = fmt(st.tiempoMs);
@@ -680,6 +696,7 @@ $('ajCerrar').addEventListener('click', () => { $('ipAjCapa').hidden = true; pau
 
 /* ══════════ Reanudar donde iba (mismo equipo) ══════════ */
 if (!st.celebrados) st.celebrados = evaluar().estado.filter(x => x.ok).map(x => x.p.nombre);
+st.celebrados.forEach(entorno.completar);
 if (st.tercera == null && AJ.atras) tercera = true;
 if (tercera) { tercera = false; cambiarVista(); }
 actualizarHud(); iniciarSala();
@@ -689,4 +706,4 @@ if (st.fase === 'pregunta' && st.qPos != null && respondidas.has(st.qPos)) {
 if (st.fase === 'lote' && respondidas.size) mostrarLote();
 else if (st.fase === 'construir') empezarConstruir(true);
 else siguiente();
-window.__isla = { sala, get respondidas() { return respondidas; }, st, evaluar, sesion, romper, poner, pos, teclas, M, girar(y, p) { yaw = y; pitch = p; }, get yaw() { return yaw; }, perfil, cambiarVista, vivos, mira, camera, deshacer, hist, AJ, get calidad() { return calidadAuto; }, entrarLibre };   /* solo para pruebas */
+window.__isla = { sala, get respondidas() { return respondidas; }, st, evaluar, sesion, romper, poner, pos, teclas, M, girar(y, p) { yaw = y; pitch = p; }, get yaw() { return yaw; }, perfil, cambiarVista, vivos, mira, camera, deshacer, hist, AJ, get calidad() { return calidadAuto; }, entrarLibre, renderer, get fig() { return fig; }, info: () => ({ tri: renderer.info.render.triangles, llamadas: renderer.info.render.calls, nivel: M.nivelModelos() }) };   /* solo para pruebas */

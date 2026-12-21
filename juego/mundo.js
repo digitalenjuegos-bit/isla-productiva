@@ -1,6 +1,9 @@
 /* Mundo de bloques de Isla Productiva: generación, datos y mallas.
-   Aspecto propio: colores planos con sombreado por cara (sin texturas pixeladas). */
+   Aspecto propio: colores planos con sombreado por cara (sin texturas pixeladas).
+   Los bloques que se tocan (troncos, hojas, rocas y materiales) usan modelos de Blender,
+   siempre atados a su celda: choque, mira y valor siguen dependiendo solo de la cuadrícula. */
 import * as THREE from 'three';
+import { MAT, partes, hay, modelo } from './modelos3d.js';
 
 export const W = 48, D = 48, H = 22, AGUA = 5, CENTRO = 24, SUELO = 8;
 export const B = { AIRE: 0, PASTO: 1, TIERRA: 2, ROCA: 3, ARENA: 4, TRONCO: 5, HOJAS: 6, BASE: 7, MADERA: 10, PIEDRA: 11, LADRILLO: 12, VIDRIO: 13 };
@@ -30,10 +33,10 @@ function ruido(seed) {
     const a = v(xi, zi), b = v(xi + 1, zi), c = v(xi, zi + 1), d = v(xi + 1, zi + 1);
     return a + (b - a) * fx + (c - a) * fz + (a - b - c + d) * fx * fz; };
 }
+const alto = new Uint8Array(W * D);   /* altura original del suelo: lo que sobresale son afloramientos */
 export function generar() {
   mundo.fill(0);
   const n1 = ruido(2026), n2 = ruido(77), r = prng(9);
-  const alto = [];
   for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) {
     const d = Math.hypot(x - CENTRO + 0.5, z - CENTRO + 0.5) / (W / 2);
     let h = Math.round(4 + n1(x / 9, z / 9) * 7 + n2(x / 4, z / 4) * 3 - Math.max(0, d - 0.62) * 22);
@@ -79,23 +82,75 @@ const CARAS = [
 const matOpaco = new THREE.MeshLambertMaterial({ vertexColors: true });
 const matVidrio = new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.55, depthWrite: false });
 const trozos = new Map();
-const tmp = new THREE.Color();
+const tmp = new THREE.Color(), hondo = new THREE.Color(0x2f8fc6);
+const azar = (x, y, z) => (((x * 73856093) ^ (y * 19349663) ^ (z * 83492791)) >>> 0);
+const azar2 = (x, z) => { let h = Math.imul(x + 311, 374761393) ^ Math.imul(z + 97, 668265263); h = Math.imul(h ^ h >>> 13, 1274126177); return ((h ^ h >>> 16) >>> 0) / 4294967296; };
+
+/* ── Modelos de Blender por celda ──
+   nivel 0: solo bloques planos · 1: modelos sin copas ni adornos (equipos lentos) · 2: todo */
+let nivel = 0;
+export const nivelModelos = () => nivel;
+export function usarModelos(n) { n = hay('madera') ? n : 0; if (n === nivel) return false; nivel = n; return true; }
+const FIJOS = { [B.MADERA]: 'madera', [B.PIEDRA]: 'piedra', [B.LADRILLO]: 'ladrillo', [B.VIDRIO]: 'vidrio', [B.TRONCO]: 'tronco' };
+function nombreModelo(t, x, y, z) {
+  if (!nivel) return null;
+  if (FIJOS[t]) return FIJOS[t];
+  if (t === B.HOJAS) return nivel > 1 ? 'hojas' + (azar(x, y, z) & 1) : null;
+  if (t === B.ROCA && y >= alto[x + z * W]) return 'roca' + (azar(x, y, z) & 1);
+  return null;
+}
+/* Un bloque con modelo no llena su celda: no puede ocultar la cara del vecino */
+const tapa = (x, y, z) => { const t = get(x, y, z); return t !== B.AIRE && !transparente(t) && !nombreModelo(t, x, y, z); };
+const LADOS = [[0, 0, 1], [1, 0, 0], [0, 0, -1], [-1, 0, 0]];
+const enParcela = (x, z) => { const f = v => (v >= CENTRO - 8 && v < CENTRO - 4) || (v >= CENTRO + 4 && v < CENTRO + 8); return f(x) && f(z); };
+const mz = new THREE.Matrix4(), qt = new THREE.Quaternion(), ps = new THREE.Vector3(), es = new THREE.Vector3(), EJE = new THREE.Vector3(0, 1, 0);
+function modelosDe(t, x, y, z, poner) {
+  const n = nombreModelo(t, x, y, z), h = azar(x, y, z), claro = 0.94 + h % 100 / 800;
+  if (n) {
+    let visto = false; for (const f of CARAS) { const v = get(x + f.n[0], y + f.n[1], z + f.n[2]); if (!v || transparente(v)) { visto = true; break; } }
+    if (!visto) return;
+    if (t === B.TRONCO) { const g = Math.floor(azar2(x, z) * 4) * Math.PI / 2; poner(n, x, y, z, g, 1); const a = get(x, y - 1, z); if (a === B.PASTO || a === B.TIERRA || a === B.ARENA) poner('raiz', x, y, z, azar2(x, z) * 6, 1); }
+    else if (t === B.HOJAS) poner(n, x, y, z, (h >> 3) % 4 * Math.PI / 2, 1, 0.8 + 0.07 * Math.min(4, Math.max(0, y - alto[x + z * W] - 2)) + claro * 0.05);
+    else if (t === B.ROCA) poner(n, x, y, z, (h >> 3) % 4 * Math.PI / 2, 1, claro);
+    else poner(n, x, y, z, t === B.VIDRIO ? 0 : (h >> 3) % 4 * Math.PI / 2, 1);
+    return;
+  }
+  if (nivel < 2 || (t !== B.PASTO && t !== B.ARENA) || tapa(x, y + 1, z)) return;
+  if (t === B.PASTO) LADOS.forEach((l, k) => { if (!tapa(x + l[0], y, z + l[2])) poner('fleco', x, y, z, k * Math.PI / 2, 1, claro); });
+  if (get(x, y + 1, z) !== B.AIRE || enParcela(x, z)) return;
+  const a = azar2(x, z), g = a * 997 % 6.28, lejos = !enClaro(x, z);
+  if (t === B.ARENA) { if (y > AGUA && a < 0.09) poner('guijarro', x, y + 1, z, g, 1); }
+  else if (a < (lejos ? 0.26 : 0.10)) poner('mata' + (a * 1000 & 1), x, y + 1, z, g, 0.9 + a * 2);
+  else if (a > (lejos ? 0.955 : 0.985)) poner('flor' + Math.floor(a * 9973) % 3, x, y + 1, z, g, 1);
+}
+/* Oclusión en las esquinas del terreno: cuántos vecinos tapan la luz de cada vértice */
+const SOMBRA = [1, 0.84, 0.72, 0.62];
+function oclusion(x, y, z, n, c) {
+  const e = [0, 1, 2].filter(k => !n[k]), o = [x + n[0], y + n[1], z + n[2]], s = k => (c[k] ? 1 : -1);
+  const v = (a, b) => { const p = o.slice(); if (a) p[e[0]] += s(e[0]); if (b) p[e[1]] += s(e[1]); const t = get(...p); return t !== B.AIRE && t !== B.VIDRIO ? 1 : 0; };
+  const l1 = v(1, 0), l2 = v(0, 1); return SOMBRA[l1 && l2 ? 3 : l1 + l2 + v(1, 1)];
+}
 function construirTrozo(scene, cx, cz) {
   const k = cx + ',' + cz, prev = trozos.get(k);
-  if (prev) prev.forEach(m => { scene.remove(m); m.geometry.dispose(); });
-  const datos = [{ p: [], c: [], i: [] }, { p: [], c: [], i: [] }];
+  /* La geometría de los modelos es compartida: solo se libera la propia del trozo */
+  if (prev) prev.forEach(m => { scene.remove(m); if (m.isInstancedMesh) m.dispose(); else m.geometry.dispose(); });
+  const datos = [{ p: [], c: [], i: [] }, { p: [], c: [], i: [] }], inst = new Map();
+  const poner = (g, x, y, z, giro, esc, tono = 1) => { let l = inst.get(g); if (!l) inst.set(g, l = []); l.push([x + 0.5, y + 0.5, z + 0.5, giro, esc, tono]); };
   for (let y = 0; y < H; y++) for (let z = cz * CH; z < cz * CH + CH; z++) for (let x = cx * CH; x < cx * CH + CH; x++) {
     const t = get(x, y, z); if (!t) continue;
+    if (nivel) { modelosDe(t, x, y, z, poner); if (nombreModelo(t, x, y, z)) continue; }
     const tr = transparente(t), dst = datos[tr ? 1 : 0];
-    const var_ = 0.94 + (((x * 73856093) ^ (y * 19349663) ^ (z * 83492791)) >>> 0) % 100 / 800;
+    const var_ = 0.94 + azar(x, y, z) % 100 / 800;
     for (const f of CARAS) {
-      const v = get(x + f.n[0], y + f.n[1], z + f.n[2]);
-      if (v && !(transparente(v) && v !== t)) continue;
-      if (!dentro(x + f.n[0], y + f.n[1], z + f.n[2]) && f.n[1] === 0) { /* borde del mundo: dibujar */ }
-      const base = dst.p.length / 3;
-      tmp.setHex(COL[t][f.top ? 0 : 1]).multiplyScalar(f.luz * var_);
-      for (const c of f.c) { dst.p.push(x + c[0], y + c[1], z + c[2]); dst.c.push(tmp.r, tmp.g, tmp.b); }
-      dst.i.push(base, base + 1, base + 2, base, base + 2, base + 3);
+      const nx = x + f.n[0], ny = y + f.n[1], nz = z + f.n[2], v = get(nx, ny, nz);
+      if (v && !(transparente(v) && v !== t) && !nombreModelo(v, nx, ny, nz)) continue;
+      const base = dst.p.length / 3, luces = f.c.map(c => (nivel && !tr ? oclusion(x, y, z, f.n, c) : 1));
+      for (let q = 0; q < 4; q++) { const c = f.c[q];
+        tmp.setHex(COL[t][f.top ? 0 : 1]).multiplyScalar(f.luz * var_ * luces[q]);
+        if (nivel) { const prof = AGUA + 0.85 - (y + c[1]); if (prof > 0) tmp.lerp(hondo, Math.min(1, prof / 2.8)); }   /* el fondo del mar se pierde en el azul */
+        dst.p.push(x + c[0], y + c[1], z + c[2]); dst.c.push(tmp.r, tmp.g, tmp.b); }
+      if (luces[0] + luces[2] >= luces[1] + luces[3]) dst.i.push(base, base + 1, base + 2, base, base + 2, base + 3);
+      else dst.i.push(base + 1, base + 2, base + 3, base + 1, base + 3, base);
     }
   }
   const mallas = datos.map((d, n) => {
@@ -103,10 +158,21 @@ function construirTrozo(scene, cx, cz) {
     g.setAttribute('position', new THREE.Float32BufferAttribute(d.p, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(d.c, 3));
     g.setIndex(d.i); g.computeVertexNormals();
-    const m = new THREE.Mesh(g, n ? matVidrio : matOpaco); if (n) m.renderOrder = 2; scene.add(m); return m;
+    const m = new THREE.Mesh(g, n ? matVidrio : matOpaco); if (n) m.renderOrder = 2; else m.castShadow = m.receiveShadow = true; scene.add(m); return m;
   });
+  inst.forEach((l, g) => partes(g).forEach(({ mat, geo }) => {
+    const m = new THREE.InstancedMesh(geo, MAT[mat] || MAT.fijo, l.length), tonos = l.some(o => o[5] !== 1);   /* si uno lleva tono, todos: el color sin fijar es negro */
+    l.forEach(([x, y, z, giro, esc, tono], i) => {
+      m.setMatrixAt(i, mz.compose(ps.set(x, y, z), qt.setFromAxisAngle(EJE, giro), es.setScalar(esc)));
+      if (tonos) m.setColorAt(i, tmp.setRGB(tono, tono, tono));
+    });
+    if (mat === 'cristal') m.renderOrder = 2; else if (mat !== 'luz') { m.receiveShadow = true; m.castShadow = !/^(mata|flor|guijarro|fleco)/.test(g); }
+    scene.add(m); mallas.push(m);
+  }));
   trozos.set(k, mallas);
 }
+/* Copia suelta del modelo de una celda (para la animación al romper); null si es un bloque plano */
+export function copiaModelo(t, x, y, z) { const n = nombreModelo(t, x, y, z); return n ? modelo(n) : null; }
 export function construirTodo(scene) { for (let cz = 0; cz < D / CH; cz++) for (let cx = 0; cx < W / CH; cx++) construirTrozo(scene, cx, cz); }
 export function actualizarEn(scene, x, z) {
   const cx = Math.floor(x / CH), cz = Math.floor(z / CH);

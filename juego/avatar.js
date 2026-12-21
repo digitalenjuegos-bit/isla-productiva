@@ -1,12 +1,36 @@
 /* El constructor: figura propia de proporciones cortas (cabeza grande, cuerpo bajo),
-   hecha con cajas de color plano. Se viste según la apariencia elegida. */
+   modelada en Blender (modelos/personaje.py). Se viste según la apariencia elegida.
+   Si el modelo no carga, queda la figura de cajas de color plano. */
 import * as THREE from 'three';
+import { hay, modelo, tinte, cargar } from './modelos3d.js';
 
 const mat = c => new THREE.MeshLambertMaterial({ color: c });
 function caja(w, h, d, c, x, y, z) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(c)); m.position.set(x, y, z); return m; }
 
 /* Devuelve un grupo con origen en los pies, mirando hacia -Z, y una función para animar el paso */
-export function crearConstructor(ap) {
+export const crearConstructor = ap => (hay('torso') ? conModelo : conCajas)(ap);
+
+function conModelo(ap) {
+  const g = new THREE.Group(), cuerpo = new THREE.Group(), c = ap.c; g.add(cuerpo); cuerpo.rotation.y = Math.PI;   /* el modelo mira a +Z */
+  const mats = { cuerpo: tinte(c.cuerpo), piernas: tinte(c.piernas), detalle: tinte(c.detalle), sombrero: tinte(c.sombrero) };
+  const pon = (n, x = 0, y = 0) => { const m = modelo(n, mats); m.position.set(x, y, 0); cuerpo.add(m); return m; };
+  const torso = pon('torso'), cabeza = pon('cabeza'); cabeza.add(modelo(ap.sombrero, mats));
+  const piernas = [-1, 1].map((s, i) => pon('pierna' + i, s * 0.12, 0.46)), brazos = [-1, 1].map((s, i) => pon('brazo' + i, s * 0.315, 0.875));
+  let fase = 0, reloj = 0, paso = 0;
+  function animar(dt, velocidad) {
+    fase += dt * 9 * Math.min(1, velocidad / 4); reloj += dt;
+    paso += ((velocidad > 0.3 ? 1 : 0) - paso) * Math.min(1, dt * 12);
+    const s = Math.sin(fase) * 0.62 * paso, aire = Math.sin(reloj * 2.2) * (1 - paso);
+    piernas[0].rotation.x = s; piernas[1].rotation.x = -s; brazos[0].rotation.x = -s * 0.85; brazos[1].rotation.x = s * 0.85;
+    brazos[0].rotation.z = -0.1 - aire * 0.02; brazos[1].rotation.z = 0.1 + aire * 0.02;
+    cuerpo.position.y = Math.abs(Math.cos(fase)) * 0.035 * paso; cuerpo.rotation.x = 0.05 * paso;
+    torso.scale.y = 1 + aire * 0.006; cabeza.position.y = aire * 0.006; cabeza.rotation.z = Math.sin(fase) * 0.025 * paso;
+  }
+  animar(0, 0);
+  return { grupo: g, animar };
+}
+
+function conCajas(ap) {
   const g = new THREE.Group(), c = ap.c;
   const piernaI = new THREE.Group(), piernaD = new THREE.Group();
   piernaI.add(caja(0.2, 0.42, 0.22, c.piernas, 0, -0.21, 0)); piernaI.position.set(-0.13, 0.46, 0);
@@ -56,7 +80,9 @@ export function vitrina(canvas, ap) {
   r.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); r.setSize(canvas.clientWidth || 160, canvas.clientHeight || 200, false);
   const s = new THREE.Scene(); s.add(new THREE.HemisphereLight(0xffffff, 0x8aa070, 1.8)); const d = new THREE.DirectionalLight(0xffffff, 0.9); d.position.set(2, 4, -3); s.add(d);
   const cam = new THREE.PerspectiveCamera(32, (canvas.clientWidth || 160) / (canvas.clientHeight || 200), 0.1, 20); cam.position.set(0, 1.05, -3.4); cam.lookAt(0, 0.85, 0);
-  let fig = crearConstructor(ap); s.add(fig.grupo);
-  r.setAnimationLoop(t => { fig.grupo.rotation.y = Math.sin(t / 1400) * 0.7; r.render(s, cam); });
-  return { vestir(a) { s.remove(fig.grupo); fig = crearConstructor(a); s.add(fig.grupo); }, parar() { r.setAnimationLoop(null); r.dispose(); } };
+  let fig = crearConstructor(ap), antes = 0; s.add(fig.grupo);
+  const vestir = a => { ap = a; s.remove(fig.grupo); fig = crearConstructor(a); s.add(fig.grupo); };
+  if (!hay('torso')) cargar('personaje').then(ok => { if (ok) vestir(ap); });
+  r.setAnimationLoop(t => { fig.grupo.rotation.y = Math.sin(t / 1400) * 0.7; fig.animar(Math.min(0.1, (t - antes) / 1000), 0); antes = t; r.render(s, cam); });
+  return { vestir, parar() { r.setAnimationLoop(null); r.dispose(); } };
 }

@@ -14,6 +14,7 @@ import { crearVelocidad } from '../base/velocidad.js';
 import { iniciarEvaluacion } from '../base/estudiante.js';
 import { JUEGO, LS } from '../base/config.js';
 import { entrarSala, cuentaAtras, avisoCerrada, vigilarCierre } from '../base/sala.js';
+import { avisoTiempo } from '../base/candado.js';
 import { tableroSala, tarjetaSala, textoFin, textoCerrada } from '../base/sala-hud.js';
 import * as Store from '../base/store.js';
 import * as L from '../base/logic.js';
@@ -500,18 +501,24 @@ $('ipAyuda').addEventListener('click', () => { if (jugando()) canvas.requestPoin
 
 /* ══════════ Sala en línea ══════════ */
 const tablero = sala ? tableroSala(sala, { alTerminar: s => { if (!terminado) avisar(textoFin(s), 7000); } }) : null;
+/* El docente cerró la sala o se acabó el tiempo de clase (porHora): con todo respondido se registra la nota; si faltan
+   preguntas, queda guardado sin nota. Al acabarse el tiempo también se cierra la isla libre. */
+let sinLibre = false;
+function cerrarPartida(porHora) {
+  if (tablero) tablero.quitar();
+  if (porHora) { sinLibre = true; $('final').querySelector('.ip-libre-btn')?.remove(); if (st.fase === 'libre') { salirLibre(); avisar('Terminó el tiempo de juego de la clase. Tu nota ya está registrada.', 6000); } }
+  if (terminado || cerrada) return;
+  $('ipAjCapa').hidden = true;
+  if (respondidas.size >= sesion.preguntas.length) { finalizar(); return; }
+  ritmo.interrumpir(); guardarPos(); guardar(); cerrada = true; cerrar(); teclas.clear(); mantener = null;
+  if (document.pointerLockElement) document.exitPointerLock();
+  renderer.setAnimationLoop(null);
+  if (porHora) avisoTiempo(respondidas.size, sesion.preguntas.length); else avisoCerrada(textoCerrada(respondidas.size, sesion.preguntas.length));
+}
 function iniciarSala() {
+  sesion.alCerrarse(() => cerrarPartida(true));
   if (!sala) return;
-  /* El docente cerró la sala: con todo respondido se registra la nota; si faltan preguntas, queda guardado sin nota */
-  sala.alCerrarse(() => {
-    tablero.quitar(); if (terminado) return;
-    $('ipAjCapa').hidden = true;
-    if (respondidas.size >= sesion.preguntas.length) { finalizar(); return; }
-    ritmo.interrumpir(); guardarPos(); guardar(); cerrada = true; cerrar(); teclas.clear(); mantener = null;
-    if (document.pointerLockElement) document.exitPointerLock();
-    renderer.setAnimationLoop(null);
-    avisoCerrada(textoCerrada(respondidas.size, sesion.preguntas.length));
-  });
+  sala.alCerrarse(() => cerrarPartida(false));
   sala.mover(() => ({ lugar: 0, dx: 0, dy: 0, puntos: evaluar().valor, prog: respondidas.size / sesion.preguntas.length, llegada: 0 }));
 }
 
@@ -533,7 +540,7 @@ async function finalizar() {
   if (res.guardado === 'ok') mostrarPuesto(res.fila);
   const libre = el('button', 'evf-btn amarillo ip-libre-btn', '🏝 SEGUIR CONSTRUYENDO (SIN NOTA)'); libre.type = 'button';
   libre.addEventListener('click', entrarLibre);
-  $('final').querySelector('#ev-home')?.insertAdjacentElement('beforebegin', libre);
+  if (!sinLibre) $('final').querySelector('#ev-home')?.insertAdjacentElement('beforebegin', libre);
   mostrarConstructor(ev.valor, antes, ahora);
   mostrarEconomia(ev);
   if (salaTermina) salaTermina.then(s => { const t = tarjetaSala(tablero.fin || s); if (t) $('final').append(t); }).catch(() => {});

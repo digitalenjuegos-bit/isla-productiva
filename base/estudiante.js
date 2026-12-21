@@ -10,6 +10,7 @@
      sesion.guardarEstado({ … });                       // estado propio del juego, para reanudar
      const fin = await sesion.terminar({ metricas: { timeMs: 83456 } });
      sesion.mostrarResumen(elemento, fin);
+     sesion.alCerrarse(f);   // se acabó el tiempo de clase: detener el juego (ver candado.js); sin f, vuelve a la portada
 
    Incluye: elección de curso y nombre, uno o dos intentos (ver intentos.js), reanudar
    en cualquier equipo, reglas, guardado con reenvío automático si falla el
@@ -24,6 +25,7 @@ import { resolveExam } from './exam.js';
 import { loadNomina } from './nomina.js';
 import { keyOk, sessionOk, sessionKey, setSessionKey } from './clave.js';
 import { textosRetro, descargarPDF } from './retro.js';
+import { vigilar } from './candado.js';
 
 const $ = id => document.getElementById(id);
 const esc = L.escapeHtml;
@@ -263,8 +265,15 @@ export async function iniciarEvaluacion(opts = {}) {
     const save = urgente => { rec.act = new Date().toISOString(); local(); if (sync) sync.marcar(urgente === true); };
     saveNow = save; save(true);
     const preguntas = rec.plan.map((_, i) => L.questionView(EXAM.questions, rec.plan, i));
-    let done = null;
+    let done = null, alCerrarse = null;
+    /* Candado de clase: al acabarse los 45 minutos, o si el docente desactiva el juego, se detiene la partida */
+    if (!TEST) vigilar({ leer: Store.getEstado, avisar: t => { if (!done) toast(t, 6000); }, alCerrar: () => {
+      if (alCerrarse) { alCerrarse(); if (!done && !terminando) save(true); return; }
+      if (done || terminando) return;
+      save(true); setTimeout(() => location.reload(), 1500);
+    } });
     return {
+      alCerrarse(f) { alCerrarse = f; },
       examen: { titulo: EXAM.title, codigo: EXAM.code, nivel: EXAM.level }, ajustes: Object.assign({}, EXAM.settings),
       estudiante: { completo: full, nombre: p.name, apellido: p.lastname, curso: course }, prueba: TEST,
       preguntas, respondidas: rec.answered.slice(), estadoGuardado: rec.estado,

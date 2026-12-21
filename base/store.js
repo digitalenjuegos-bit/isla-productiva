@@ -3,6 +3,7 @@
    Propio de este juego:   juegos/<JUEGO.id>/notas, avances, reinicios, ajustes, activa, curso_activo. */
 import { JUEGO, FIREBASE_DB_URL, FIREBASE_ROOT } from './config.js';
 import { slugify } from './logic.js';
+import { ajustarHora, leerEstado, nuevoEstado, estaActivo } from './candado.js';
 
 export const DEFAULT_SETTINGS = Object.freeze(Object.assign(
   { ranking: 'visible', open: true, questions: null, segundo: true },
@@ -23,14 +24,11 @@ async function fb(path, method = 'GET', body, extra) {
 async function fbRetry(path) { try { return await fb(path); } catch (e) { return fb(path); } }
 const str = v => (typeof v === 'string' && v ? v : null);
 
-/* ══════════ Estado del juego: activo / inactivo, con hora de cierre opcional ══════════
-   juegos/<id>/estado = { activo: bool, hasta: ms | null }. Sin dato: activo (como antes de existir). */
-export async function getEstado() {
-  const v = await fbRetry(G + 'estado');
-  return { activo: !v || v.activo !== false, hasta: v && Number(v.hasta) > 0 ? Number(v.hasta) : null, configurado: !!v };
-}
-export const saveEstado = e => fb(G + 'estado', 'PUT', { activo: !!e.activo, hasta: e.hasta || null });
-export const estaActivo = (e, ahora = Date.now()) => !!e && e.activo && (!e.hasta || ahora < e.hasta);
+/* ══════════ Estado del juego: activo / inactivo, siempre con hora de cierre (ver candado.js) ══════════
+   juegos/<id>/estado = { activo: bool, hasta: ms }. Sin dato o sin hora de cierre: INACTIVO. */
+export async function getEstado() { const [v] = await Promise.all([fbRetry(G + 'estado'), ajustarHora()]); return leerEstado(v); }
+export async function activarJuego(activo) { await ajustarHora(); const e = nuevoEstado(activo); await fb(G + 'estado', 'PUT', e); return leerEstado(e); }
+export { estaActivo };
 
 /* ══════════ Notas (de este juego) ══════════ */
 export async function listResults(examId) {

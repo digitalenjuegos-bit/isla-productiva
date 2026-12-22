@@ -13,7 +13,9 @@ import * as THREE from 'three';
 import { crearVelocidad } from '../base/velocidad.js';
 import { iniciarEvaluacion } from '../base/estudiante.js';
 import { JUEGO, LS } from '../base/config.js';
-import { entrarSala, cuentaAtras, avisoCerrada, vigilarCierre } from '../base/sala.js';
+import { podioEnJuego } from '../base/podio.js';
+import { dormirOculto } from '../base/pulso.js';
+import { entrarSala, salidaComun, avisoCerrada, vigilarCierre } from '../base/sala.js';
 import { avisoTiempo } from '../base/candado.js';
 import { tableroSala, tarjetaSala, textoFin, textoCerrada } from '../base/sala-hud.js';
 import * as Store from '../base/store.js';
@@ -58,7 +60,7 @@ const textoLote = l => Object.entries(l).map(([m, n]) => n + ' de ' + MATS[m].no
 const hex = c => '#' + c.toString(16).padStart(6, '0');
 
 /* ══════════ Escena (se arma antes, para la portada) ══════════ */
-let pausado = false;
+let pausado = false, mirando = false;   /* mirando: el podio está a la vista */
 const TACTIL = matchMedia('(pointer: coarse)').matches;
 const canvas = $('escena');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: !TACTIL });
@@ -130,8 +132,9 @@ const sesion = await iniciarEvaluacion({
   alCerrarDocente: () => { pausado = false; }
 });
 /* Sala en línea: si el docente abrió una, aquí se espera la salida. null = partida normal, como siempre */
-const sala = await entrarSala({ sesion });
-if (sala && sala.salida) await cuentaAtras(x => (x === 'ya' ? sonar.lote : sonar.reloj)());
+const perfil = await P.cargar(sesion.estudiante, sesion.prueba);   /* antes de la sala: su apariencia sale en el podio */
+const sala = await entrarSala({ sesion, personaje: perfil.apariencia });
+if (sala && sala.salida) await salidaComun(sala, x => (x === 'ya' ? sonar.lote : sonar.reloj)());
 $('portada').hidden = true; $('ipComoCapa').hidden = true;
 document.body.classList.remove('en-portada');
 enJuego = true; aplicarCalidad();
@@ -149,7 +152,6 @@ const ritmo = crearVelocidad({ sesion, st, guardar });   /* solo para el ranking
 let matSel = 'madera', modo = 'romper';
 
 /* Perfil del constructor (experiencia y apariencia, de una ADA a otra) */
-const perfil = await P.cargar(sesion.estudiante, sesion.prueba);
 let fig = crearConstructor(P.apariencia(perfil.apariencia)); fig.grupo.visible = false; scene.add(fig.grupo);
 conPersonaje.then(ok => { if (!ok) return; scene.remove(fig.grupo); fig = crearConstructor(P.apariencia(perfil.apariencia)); fig.grupo.visible = false; scene.add(fig.grupo); });
 let tercera = !!st.tercera;
@@ -343,7 +345,7 @@ function avisoCosto(m, x, z) {
   if (otro) avisar('Costo de oportunidad: este ' + nombre + ' ya no podrá ir ' + (art(otro.p.nombre) === 'la ' ? 'a la ' : 'al ') + otro.p.nombre + '.');
 }
 const enIsla = () => st.fase === 'construir' || st.fase === 'libre';
-const jugando = () => enIsla() && !pausado && !cerrada;
+const jugando = () => enIsla() && !pausado && !mirando && !cerrada;
 
 /* Computador: clic para capturar el ratón; izq. rompe, der. pone; WASD, espacio, 1–4, Enter = LISTO */
 canvas.addEventListener('mousedown', e => {
@@ -535,7 +537,10 @@ function iniciarSala() {
   sesion.alCerrarse(() => cerrarPartida(true));
   if (!sala) return;
   sala.alCerrarse(() => cerrarPartida(false));
-  sala.mover(() => ({ lugar: 0, dx: 0, dy: 0, puntos: evaluar().valor, prog: respondidas.size / sesion.preguntas.length, llegada: 0 }));
+  sala.mover(() => ({ lugar: 0, dx: 0, dy: 0, puntos: evaluar().valor, prog: respondidas.size / sesion.preguntas.length, llegada: 0 }), dormirOculto);   /* el puesto y los compañeros se mantienen al día aunque la ventana no se vea */
+  /* Podio en la pantalla del estudiante al terminar la competencia o cerrarse la sala */
+  podioEnJuego({ sala, ada: sesion.examen.titulo || '', curso: sesion.estudiante.curso, vel: ritmo, jugando: () => !terminado && !cerrada, ocupado: () => !$('ipCapa').hidden,
+    alAbrir() { mirando = true; teclas.clear(); mantener = null; if (document.pointerLockElement) document.exitPointerLock(); }, alCerrar() { mirando = false; ultimo = performance.now(); } });
 }
 
 async function finalizar() {
@@ -657,7 +662,7 @@ function guardarPos() { st.pos = [pos.x, pos.y, pos.z]; st.yaw = yaw; st.pitch =
 let ultimo = performance.now(), guardadoEn = 0;
 bucleJuego = now => {
   const dt = Math.min(now - ultimo, 100); ultimo = now;
-  const activo = !pausado && !document.hidden;
+  const activo = !pausado && !mirando && !document.hidden;
   medirRendimiento(now); repetirMantenido(now);
   if (activo && st.fase === 'libre') { const s = dt / 1000; for (let i = 0; i < 4; i++) moverJugador(s / 4); }
   if (activo && st.fase === 'construir') {

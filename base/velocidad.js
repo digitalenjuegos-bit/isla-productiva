@@ -31,6 +31,8 @@ export function crearVelocidad({ sesion, st, guardar }) {
       return e;
     },
     contar(responder) { const t = ms(); parar(); const r = responder(); if (r.ok && st.respMs !== null) st.respMs += t; return r; },
+    /* el rato que algo tapó la pregunta (el podio) no cuenta: desde = cuándo la tapó */
+    descontar(desde) { if (st.abre) { st.abre.t += Date.now() - Math.max(desde, st.abre.t); guardar(); } },
     interrumpir: parar,
     metrica: () => st.respMs === null ? {} : { respuesta: Math.round(st.respMs) },
     texto() { if (st.respMs === null) return '—'; const s = Math.round(st.respMs / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }

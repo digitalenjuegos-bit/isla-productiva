@@ -76,10 +76,15 @@ export const getSala = () => fb(G + 'sala/viva');
 export const getSalaId = () => fb(G + 'sala/viva/id');
 export const getSalaQuien = () => fb(G + 'sala/quien');
 export const abrirSala = viva => fb(G + 'sala', 'PUT', { viva }, MUDO);   /* borra la anterior */
-export const cerrarSala = () => fb(G + 'sala', 'DELETE');
+/* cierre (opcional): puestos finales. Reemplaza a la sala para que todos los equipos muestren el mismo podio */
+export const cerrarSala = cierre => cierre ? fb(G + 'sala', 'PUT', { cierre }, MUDO) : fb(G + 'sala', 'DELETE');
+export const getSalaCierre = () => fb(G + 'sala/cierre');
+export const borrarSalaCierre = () => fb(G + 'sala/cierre', 'DELETE');
 export const saveSalaCampo = (campo, v) => fb(G + 'sala/viva/' + campo, 'PUT', v, MUDO);
 export const saveSalaPos = (jid, txt) => fb(G + 'sala/viva/p/' + jid, 'PUT', txt, MUDO);
 export const saveSalaQuien = (jid, txt) => fb(G + 'sala/quien/' + jid, 'PUT', txt, MUDO);
+/* Hora de Firebase en ms (la escribe el propio servidor): sirve para que todos los equipos compartan un reloj */
+export const horaServidor = () => fb(G + 'hora', 'PUT', { '.sv': 'timestamp' });
 export const deleteSalaJugador = async jid => { await fb(G + 'sala/viva/p/' + jid, 'DELETE'); await fb(G + 'sala/quien/' + jid, 'DELETE'); };
 
 /* ══════════ Bancos (compartidos con todos los juegos y el kart) ══════════ */

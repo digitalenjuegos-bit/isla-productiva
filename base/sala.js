@@ -66,6 +66,15 @@ export const idJugador = (curso, apellido, nombre) => 'j' + L.hashStr(Store.stud
 const conLimite = (p, ms = 8000) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('tiempo de espera agotado')), ms))]);
 const dormir = ms => new Promise(r => setTimeout(r, ms));
 
+/* Reloj común (JUEGO.sala.reloj): cuánto difiere este equipo de la hora del servidor. De tres consultas vale la más rápida.
+   Sin red se usa la hora del equipo. Devuelve una función: hora() en ms */
+export const ADELANTO = (JUEGO.sala && JUEGO.sala.adelanto) || 9000;          /* de EMPEZAR a la salida: alcanza para que todos se enteren y carguen */
+export async function relojComun() {
+  let dif = 0, mejor = Infinity;
+  for (let k = 0; k < 3; k++) { try { const t = Date.now(), v = Number(await conLimite(Store.horaServidor(), 4000)), ida = Date.now() - t; if (v > 0 && ida < mejor) { mejor = ida; dif = v + ida / 2 - Date.now(); } } catch (e) {} }
+  return () => Date.now() + dif;
+}
+
 /* ══════════ Lectura común (estudiante y docente) ══════════ */
 export function crearLector() {
   const quien = new Map(), vigia = crearVigia(SIN_SENAL); let pedidoQuien = 0;
@@ -79,7 +88,7 @@ export function crearLector() {
         try { Object.entries((await conLimite(Store.getSalaQuien())) || {}).forEach(([k, v]) => quien.set(k, decodificarQuien(v))); } catch (e) {}
       }
       const jugadores = ids.filter(k => quien.has(k)).map(k => { const m = decodificar(viva.p[k]); if (!m) return null; vigia.ver(k, m.seq, ahora); return Object.assign({ id: k, activo: m.fin || vigia.vivo(k, ahora) }, quien.get(k), m); }).filter(Boolean);
-      return { id: viva.id, ada: viva.ada, curso: viva.curso || '', estado: viva.estado, latido: viva.latido, jugadores: ordenar(jugadores) };
+      return { id: viva.id, ada: viva.ada, curso: viva.curso || '', estado: viva.estado, inicio: Number(viva.inicio) || 0, latido: viva.latido, jugadores: ordenar(jugadores) };
     }
   };
 }
@@ -107,28 +116,33 @@ export async function entrarSala({ sesion, personaje = '' }) {
     : { id: idJugador(e.curso, e.apellido, e.nombre), nombre: L.shortName({ student_name: e.nombre, student_lastname: e.apellido }), curso: e.curso };
   const id = viva.id, lector = crearLector(), latido = crearVigia(SIN_DOCENTE);
   const anterior = decodificar((viva.p || {})[yo.id]);          /* al recargar la página sigue donde iba */
-  let cerrada = false, seq = Date.now() % 100000, fuera = false, ultima = null, oyentes = [], leerPos = null, ultimoTxt = '', ultimoEnvio = 0, enVuelo = null, acabada = false, alCerrar = null;
+  let cerrada = false, seq = Date.now() % 100000, fuera = false, ultima = null, oyentes = [], leerPos = null, ultimoTxt = '', ultimoEnvio = 0, enVuelo = null, acabada = false, alCerrar = null, alPodio = null, podioDado = false;
   const pos = () => (leerPos && leerPos()) || anterior || { lugar: 0, dx: 0, dy: 0, puntos: 0, prog: 0, llegada: 0 };
   const presentarse = () => conLimite(Store.saveSalaQuien(yo.id, codificarQuien(Object.assign({ personaje }, yo))));
   const enviar = (extra) => { const m = Object.assign({}, pos(), extra); ultimoTxt = codificar(m, 0); ultimoEnvio = Date.now(); return conLimite(Store.saveSalaPos(yo.id, codificar(m, ++seq))); };
   for (let k = 0; ; k++) { try { await presentarse(); await enviar(); break; } catch (err) { if (k === 2) return soloCierre(id); await dormir(700); } }
 
+  let previos = null;
   const avisar = () => oyentes.forEach(f => { try { f(ultima); } catch (err) { console.warn('[sala]', err); } });
   /* true = la sala sigue siendo la nuestra */
   async function mirar() {
     const s = await lector.leer(), ahora = Date.now();
     if (!s || s.id !== id) return false;
     latido.ver('d', s.latido, ahora);
-    ultima = Object.assign(s, { yo: s.jugadores.find(j => j.id === yo.id) || null, yoId: yo.id, docente: latido.vivo('d', ahora) });
+    previos = s.jugadores; ultima = Object.assign(s, { yo: s.jugadores.find(j => j.id === yo.id) || null, yoId: yo.id, docente: latido.vivo('d', ahora) });
     return true;
   }
-  let salida = false;
+  const reloj = JUEGO.sala.reloj ? relojComun() : null;   /* se averigua durante la espera */
+  let salida = false, inicio = Number(viva.inicio) || 0;
   if (viva.estado === 'espera') {
     const r = await salaDeEspera();
     if (r === 'cerrada') { avisoCerrada('Tu docente cerró la sala antes de empezar. No perdiste ningún intento.'); return new Promise(() => {}); }
     if (r === 'solo') { fuera = true; Store.deleteSalaJugador(yo.id).catch(() => {}); return soloCierre(id); }
     salida = r === 'salida';
   }
+  const hora = reloj ? await reloj : Date.now;
+  if (salida && ultima) inicio = ultima.inicio;
+  if (!inicio) inicio = hora() + (salida ? ADELANTO : 0);          /* página del docente anterior a este cambio */
   /* Lista de espera: nunca deja a nadie atrapado. Si el docente cierra la sala, se avisa y se vuelve al
      inicio; si su página deja de dar señal o no hay internet, se juega sin sala; y pasado un rato aparece el botón para jugar sin sala. */
   function salaDeEspera() {
@@ -166,30 +180,42 @@ export async function entrarSala({ sesion, personaje = '' }) {
     });
   }
 
+  /* Podio para cada participante, una sola vez por sala. Con la carrera terminada se relee a los 3 s, cuando ya llegaron las
+     últimas posiciones; con la sala cerrada se usan los puestos que dejó escritos la página del docente: todos ven el mismo. */
+  async function darPodio(cerro) {
+    if (podioDado || !alPodio) return; podioDado = true;
+    let js = ultima ? ultima.jugadores : previos;
+    if (!cerro) { await dormir(3000); try { if (await mirar()) js = ultima.jugadores; else cerro = true; } catch (err) {} }
+    if (cerro) for (let k = 0; k < 3; k++) { try { const c = await conLimite(Store.getSalaCierre(), 5000); if (c && c.id === id && Array.isArray(c.j)) js = c.j; break; } catch (err) { await dormir(1000); } }
+    if (js && js.length) alPodio(js, js.find(j => j.id === yo.id) || null);
+  }
   /* Durante el juego: una lectura y, si algo cambió, un envío por vuelta. Todo fallo se ignora. */
-  async function vuelta() {
-    let espera = CADA;
+  async function vuelta(siempre) {
+    let espera = CADA; const pausa = siempre || dormir;
     while (!fuera) {
-      await dormir(espera); if (fuera) return;
-      if (document.hidden) continue;                       /* la pestaña oculta también pausa el juego */
+      await pausa(espera); if (fuera) return;
+      if (document.hidden && !siempre) continue;           /* la pestaña oculta también pausa el juego */
       try {
         if (!acabada && leerPos && (codificar(pos(), 0) !== ultimoTxt || Date.now() - ultimoEnvio > 15000)) { enVuelo = enviar(); await enVuelo; enVuelo = null; }
         if (fuera) return;
         const es = await mirar(); if (fuera) return;
         /* El docente la cerró a propósito (un fallo de internet no llega aquí: lanza error) */
-        if (!es) { fuera = true; cerrada = true; ultima = null; avisar(); if (alCerrar) alCerrar(); return; }
+        if (!es) { fuera = true; cerrada = true; ultima = null; avisar(); if (alCerrar) alCerrar(); darPodio(true); return; }
         /* Carrera terminada: posiciones congeladas; solo queda atento al cierre */
-        if (ultima.estado === 'fin') { if (!acabada) { acabada = true; avisar(); } espera = 4000; continue; }
+        if (ultima.estado === 'fin') { if (!acabada) { acabada = true; avisar(); darPodio(); } espera = 4000; continue; }
         if (!ultima.docente) ultima = null;               /* sala olvidada: no mostrar a nadie; si revive, vuelve sola */
         espera = ultima ? CADA : 10000; avisar();
       } catch (err) { enVuelo = null; espera = Math.min(15000, espera * 1.6); }
     }
   }
   return {
-    id, salida, yoId: yo.id, llegadaPrevia: anterior ? anterior.llegada : 0,
+    id, salida, inicio, hora, yoId: yo.id, llegadaPrevia: anterior ? anterior.llegada : 0,
     alCambiar(f) { oyentes.push(f); if (ultima) f(ultima); },
     alCerrarse(f) { alCerrar = f; },
-    mover(f) { leerPos = f; vuelta(); },
+    /* f(jugadores, yo) al terminar la carrera o cerrarse la sala, también si este jugador ya había acabado (mientras use seguir) */
+    alPodio(f) { alPodio = f; },
+    /* siempre: espera(ms) que no se frena con la pestaña oculta, para los juegos que siguen corriendo sin verse */
+    mover(f, siempre) { leerPos = f; vuelta(siempre); },
     /* Al acabar la partida: último envío y lugar en la sala. Con límite de tiempo: no puede demorar la pantalla final */
     async terminar() {
       if (fuera) return ultima;
@@ -197,7 +223,7 @@ export async function entrarSala({ sesion, personaje = '' }) {
       /* con la posición congelada: el podio ya proyectado no cambia porque alguien termine después */
       if (acabada) { fuera = true; try { await conLimite(enviar(Object.assign({}, decodificar(ultimoTxt), { fin: true })), 5000); } catch (err) {} return ultima; }
       fuera = true;
-      try { return await conLimite((async () => { if (enVuelo) await enVuelo.catch(() => {}); await enviar({ fin: true }); return (await mirar()) ? ultima : null; })(), 5000); } catch (err) { return null; }
+      try { return await conLimite((async () => { if (enVuelo) await enVuelo.catch(() => {}); await enviar({ fin: true }); if (!(await mirar())) return null; if (ultima.estado === 'fin') darPodio(); return ultima; })(), 5000); } catch (err) { return null; }
     },
     /* Después de terminar(): sigue mirando para que el puesto de la pantalla final no quede viejo. f(sala) en cada cambio y
        f(null) si el docente la cierra. Se detiene con el podio, con el cierre, o cuando sigue() dice que ya no hace falta. */
@@ -206,8 +232,8 @@ export async function entrarSala({ sesion, personaje = '' }) {
       while (!cerrada) {
         await dormir(4000); if (!sigue()) return;
         try {
-          if (!(await mirar())) return f(null);
-          f(ultima); if (ultima.estado === 'fin') return;
+          if (!(await mirar())) { f(null); darPodio(true); return; }
+          f(ultima); if (ultima.estado === 'fin') { darPodio(); return; }
           /* El último envío pudo perderse sin internet: se repite hasta que la sala lo tenga */
           if (!(ultima.yo && ultima.yo.fin) && !avisada) { avisada = true; await enviar({ fin: true }).catch(() => { avisada = false; }); }
         } catch (err) {}
@@ -223,7 +249,7 @@ function soloCierre(id, para) {
   const vigilar = () => { parar = vigilarCierre(id, () => { if (on && alCerrar) alCerrar(); }); };
   return {
     get id() { return id; }, solo: true, salida: false, yoId: '', llegadaPrevia: 0,
-    alCambiar() {}, alCerrarse(f) { alCerrar = f; },
+    alCambiar() {}, alPodio() {}, alCerrarse(f) { alCerrar = f; },
     mover() {
       if (id) return vigilar();
       (async () => { while (on) { await dormir(5000); if (!on) return; try { const v = await conLimite(Store.getSala()); if (!salaPara(v, para, ['espera', 'jugando', 'fin'])) return; id = v.id; if (on) vigilar(); return; } catch (err) {} } })();
@@ -248,6 +274,14 @@ export function avisoCerrada(texto) {
   document.body.append(ov); ov.querySelector('button').focus();
 }
 
+/* Salida a la hora común: todos los equipos dicen 3 · 2 · 1 en el mismo instante. Quien se entera tarde entra de una vez */
+export async function salidaComun(sala, al = () => {}) {
+  const falta = () => sala.inicio - sala.hora(); if (falta() < 300) return;
+  const d = document.createElement('div'); d.className = 'sala-cuenta'; d.setAttribute('aria-live', 'assertive'); document.body.append(d);
+  let antes = '';
+  while (falta() > 0) { const n = Math.ceil(falta() / 1000), x = n > 3 ? 'listos' : String(n); if (x !== antes) { antes = x; d.innerHTML = n > 3 ? '<b class="listos">¿LISTOS?</b>' : '<b>' + x + '</b>'; if (n <= 3) al(x); } await dormir(30); }
+  d.innerHTML = '<b>¡YA!</b>'; al('ya'); setTimeout(() => d.remove(), 700);
+}
 /* 3 · 2 · 1 en cada equipo, al enterarse de la salida */
 export async function cuentaAtras(al = () => {}) {
   const d = document.createElement('div'); d.className = 'sala-cuenta'; d.setAttribute('aria-live', 'assertive'); document.body.append(d);

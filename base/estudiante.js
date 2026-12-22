@@ -10,6 +10,7 @@
      sesion.guardarEstado({ … });                       // estado propio del juego, para reanudar
      const fin = await sesion.terminar({ metricas: { timeMs: 83456 } });
      sesion.mostrarResumen(elemento, fin);
+     sesion.esperarNota();   // el docente cerró la sala: tras avisoCerrada(), muestra ahí la nota si la registra
      sesion.alCerrarse(f);   // se acabó el tiempo de clase: detener el juego (ver candado.js); sin f, vuelve a la portada
 
    Incluye: elección de curso y nombre, uno o dos intentos (ver intentos.js), reanudar
@@ -26,6 +27,7 @@ import { loadNomina } from './nomina.js';
 import { keyOk, sessionOk, sessionKey, setSessionKey } from './clave.js';
 import { textosRetro, descargarPDF } from './retro.js';
 import { vigilar } from './candado.js';
+import * as Salidas from './salidas.js';
 
 const $ = id => document.getElementById(id);
 const esc = L.escapeHtml;
@@ -175,11 +177,18 @@ export async function iniciarEvaluacion(opts = {}) {
   if (EXAM.blocked) { block(EXAM.error || 'No hay evaluación disponible.'); return new Promise(() => {}); }
   if (!courses.length) { block(only ? 'Tu docente habilitó el curso ' + only + ', pero no tiene nómina cargada. Avísale.' : 'Todavía no hay nóminas cargadas' + (nom.period ? ' para el periodo ' + nom.period : '') + '. Avísale a tu docente.'); return new Promise(() => {}); }
   if (EXAM.settings.open === false && !TEST) { block('Esta evaluación está cerrada por el docente. Ya no acepta intentos.'); return new Promise(() => {}); }
-  const MSG_INACTIVO = 'El juego no está activo en este momento. Tu docente lo activa durante la clase: cuando te avise, recarga esta página.';
-  if (!TEST) { let e = null; try { e = await Store.getEstado(); } catch (err) {} if (e && !Store.estaActivo(e)) { block(MSG_INACTIVO); return new Promise(() => {}); } }
+  /* Juego inactivo: se mira cada 10 s y, cuando el docente lo activa, la página se abre sola con el nombre ya elegido */
+  const NOMBRE = LS + 'nombre_elegido';
+  const esperarActivo = full => {
+    block('El juego no está activo en este momento. Cuando tu docente lo active, esta página se abre sola.');
+    try { full ? sessionStorage.setItem(NOMBRE, full) : 0; } catch (e) {}
+    const t = setInterval(async () => { try { const e = await Store.getEstado(); if (!e || Store.estaActivo(e)) { clearInterval(t); location.reload(); } } catch (err) {} }, 10000);
+  };
+  if (!TEST) { let e = null; try { e = await Store.getEstado(); } catch (err) {} if (e && !Store.estaActivo(e)) { esperarActivo(); return new Promise(() => {}); } }
   $('ev-courseWrap').hidden = courses.length === 1;
   if (courses.length === 1) $('ev-course').value = courses[0];
   fill();
+  try { const n = sessionStorage.getItem(NOMBRE); sessionStorage.removeItem(NOMBRE); if (n && !TEST && [...$('ev-student').options].some(o => o.value === n)) { $('ev-student').value = n; onStudent(); } } catch (e) {}
 
   const valido = r => L.isValidPlan(r.plan, EXAM.questions, EXAM.cuantas);
   /* ¿Puede jugar, qué intento y desde dónde? Manda el servidor: si el docente borró la nota, se vuelve a
@@ -211,7 +220,7 @@ export async function iniciarEvaluacion(opts = {}) {
       const full = $('ev-student').value; if (!full) return;
       const course = TEST ? 'PRUEBA' : selectedCourse();
       $('ev-start').disabled = true; $('ev-start').textContent = 'VERIFICANDO…';
-      if (!TEST) { let e = null; try { e = await Store.getEstado(); } catch (err) {} if (e && !Store.estaActivo(e)) { block(MSG_INACTIVO); $('ev-start').textContent = 'COMENZAR'; return; } }
+      if (!TEST) { let e = null; try { e = await Store.getEstado(); } catch (err) {} if (e && !Store.estaActivo(e)) { esperarActivo(full); $('ev-start').textContent = 'COMENZAR'; return; } }
       const res = await attempt(full, course);
       $('ev-start').textContent = 'COMENZAR'; $('ev-start').disabled = false;
       if (res.offline) msg('No se pudo verificar el servidor, pero puedes continuar. Tu resultado se enviará solo cuando vuelva el internet.', true);
@@ -239,6 +248,7 @@ export async function iniciarEvaluacion(opts = {}) {
         '<li>Si se cierra la página, vuelve a entrar con tu nombre y continúas donde ibas, también desde otro equipo. Empezar de nuevo no es posible.</li>' +
         '<li>' + (segundo ? 'El ranking cuenta solo tu primer intento.</li><li>' : '') + 'En el ranking gana quien acierta más; entre empates, ' + L.metricasDe(JUEGO.metricas, EXAM.settings).map(m => esc(m.etiqueta.toLowerCase())).join(' y luego ') + '. Tu nota no se muestra a tus compañeros.</li>' +
         (JUEGO.metricas.some(m => m.clave === 'respuesta') ? '<li>Tu nota depende solo de tus aciertos: demorarte en responder <b>no te quita puntos</b>.' + (L.velocidadCuenta(EXAM.settings) ? ' Tu rapidez al acertar solo cuenta para el ranking.' : '') + '</li>' : '') +
+        '<li>No cambies de pestaña ni de ventana mientras juegas: tu docente ve cuántas veces saliste de la página y por cuánto tiempo. No cambia tu nota.</li>' +
         (opts.reglasExtra ? '<li>' + opts.reglasExtra + '</li>' : '') + '</ul>' +
         '<label class="ev-check"><input type="checkbox" id="ev-ok"> Entendí las reglas</label>' +
         '<div class="ev-row"><button class="ev-btn gris" id="ev-no">VOLVER</button><button class="ev-btn verde" id="ev-yes" disabled>¡A JUGAR!</button></div></div>';
@@ -256,24 +266,45 @@ export async function iniciarEvaluacion(opts = {}) {
     rec.intento = intento; if (base) rec.base = base; else delete rec.base;
     if (!res.offline) rec.rei = res.reinicio || '';
     const key = Store.studentKey({ course, student_lastname: p.lastname, student_name: p.name });
+    rec.salidas = res.rec ? Salidas.volver(Salidas.leer(rec.salidas), Date.now(), true) : Salidas.vacias();   /* si quedó una abierta, había cerrado la página */
+    let detenida = false, terminando = false, done = null;
+    /* Antes que sincronizar(): al cerrar la página, la salida se anota y después sale el avance. La pregunta abierta la sabe velocidad.js (estado.abre) */
+    if (!TEST) Salidas.vigilar({ activa: () => !done && !terminando && !detenida && !document.querySelector('.sala-espera'),
+      pregunta: () => { const a = rec.estado && rec.estado.abre; return a && !rec.answered.some(x => x.pos === a.pos) ? rec.answered.length + 1 : 0; },
+      tomar: () => rec.salidas, poner: s => { rec.salidas = s; }, avisar: () => save(true) });
     const local = () => setLocal(full, Object.assign({}, rec, { completed: false }));
     const sync = TEST ? null : I.sincronizar({ Store, examId: EXAM.examId, key,
       paquete: () => I.empaquetar(rec, { lsKey: EXAM.lsKey, nombre: p.name, apellido: p.lastname, curso: course, total: EXAM.cuantas }),
       alGuardar: () => { if (!rec.sync) { rec.sync = true; if (!terminando) local(); } },
-      alPerder: () => { if (!terminando) toast(I.AVISO_PERDIDO, 15000); } });
-    let terminando = false;
+      alPerder: () => { if (!terminando && !detenida) toast(I.AVISO_PERDIDO, 15000); } });
     const save = urgente => { rec.act = new Date().toISOString(); local(); if (sync) sync.marcar(urgente === true); };
     saveNow = save; save(true);
     const preguntas = rec.plan.map((_, i) => L.questionView(EXAM.questions, rec.plan, i));
-    let done = null, alCerrarse = null;
+    let alCerrarse = null;
     /* Candado de clase: al acabarse los 45 minutos, o si el docente desactiva el juego, se detiene la partida */
     if (!TEST) vigilar({ leer: Store.getEstado, avisar: t => { if (!done) toast(t, 6000); }, alCerrar: () => {
+      detenida = true;
       if (alCerrarse) { alCerrarse(); if (!done && !terminando) save(true); return; }
       if (done || terminando) return;
       save(true); setTimeout(() => location.reload(), 1500);
     } });
     return {
       alCerrarse(f) { alCerrarse = f; },
+      /* Sala cerrada a media partida: la nota que registre el docente aparece sola en el aviso */
+      async esperarNota() {
+        detenida = true; const aviso = () => document.querySelector('.sala-cerrada p'); if (TEST || done || !rec.answered.length || !aviso()) return;
+        aviso().textContent = aviso().textContent.replace(/Todavía no tienes nota.*$/, 'Deja abierta esta página: si tu docente te pone la nota ahora, aparecerá aquí.');
+        const fila = { exam_id: EXAM.examId, course, student_lastname: p.lastname, student_name: p.name };
+        for (let k = 0; k < 90; k++) {
+          await new Promise(r => setTimeout(r, k < 30 ? 4000 : 10000)); if (!aviso()) return;
+          try {
+            const r = await Store.getResult(fila), este = r && (intento === 2 ? r.intento2 : r); if (!este || !este.answers || este.answers.completed !== true) continue;
+            sync.cerrar(); setLocal(full, null);
+            aviso().textContent = 'Tu docente terminó la partida y registró tu nota: ' + I.fmtNota(este.grade) + ' sobre 10. Acertaste ' + (este.score || 0) + ' de ' + (este.total || 0) + (este.answers.nota_sobre === 'respondidas' ? ' preguntas respondidas.' : ' preguntas.') + (intento === 2 ? ' Tu nota final es ' + I.fmtNota(I.notaFinal(r)) + '.' : '');
+            return;
+          } catch (e) {}
+        }
+      },
       examen: { titulo: EXAM.title, codigo: EXAM.code, nivel: EXAM.level }, ajustes: Object.assign({}, EXAM.settings),
       estudiante: { completo: full, nombre: p.name, apellido: p.lastname, curso: course }, prueba: TEST,
       preguntas, respondidas: rec.answered.slice(), estadoGuardado: rec.estado,
@@ -289,7 +320,7 @@ export async function iniciarEvaluacion(opts = {}) {
         if (done) return done;
         terminando = true; if (sync) await sync.cerrar();
         const row = L.buildResultRow({ studentName: p.name, studentLastname: p.lastname, course, examId: EXAM.examId, answered: rec.answered, total: EXAM.cuantas, metricas,
-          extra: { game: JUEGO.id, periodo: nom.period || '', exam_title: EXAM.title, exam_code: EXAM.code } });
+          extra: { game: JUEGO.id, salidas: TEST ? undefined : Salidas.volver(rec.salidas, Date.now(), false), periodo: nom.period || '', exam_title: EXAM.title, exam_code: EXAM.code } });
         let fila = intento === 2 ? I.combinar(base, row) : row;
         const repetir = !TEST && intento === 1 && I.puedeRepetir(row, Object.assign({}, EXAM.settings, { offline: false }));
         /* nota = la de ESTE intento; notaFinal = la que cuenta. ocultar = aún no mostrar las respuestas correctas */

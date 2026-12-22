@@ -6,6 +6,7 @@
 <title>Panel docente</title>
 <meta name="robots" content="noindex">
 <link rel="stylesheet" href="base/base.css">
+<link rel="stylesheet" href="base/panel.css">
 </head>
 <body class="ev-page">
 <main class="ev-card ev-panel">
@@ -61,13 +62,19 @@
       <div class="ev-bar">
         <select id="pFilter" aria-label="Filtrar por curso"><option value="">Todos los cursos</option></select>
         <button class="ev-btn verde xs" id="btnXlsx">EXPORTAR EXCEL</button>
+        <button class="ev-btn verde xs" id="btnIdukay" title="Elige la plantilla que descargaste de Idukay y se llena con las notas de esta evaluación">LLENAR PLANTILLA DE IDUKAY</button>
+        <input type="file" id="iduFile" accept=".xlsx" multiple hidden>
         <button class="ev-btn azul xs" id="btnReload">ACTUALIZAR</button>
         <span id="pCount" class="ev-count"></span>
         <button class="ev-btn rojo xs" id="btnClear">BORRAR</button>
         <button class="ev-btn rojo xs" id="btnClearEvery">BORRAR NOTAS DE TODAS LAS ADAS DE ESTE JUEGO</button>
       </div>
+      <div id="iduBox" class="idu-box" hidden></div>
       <div class="ev-avgs" id="pAvgs"></div>
       <div class="ev-table" id="pTable"></div>
+      <details class="ev-items" id="faltanBox"><summary>📋 NO HAN RENDIDO <span id="faltanCount"></span></summary>
+        <p class="ev-help">Estudiantes de la nómina sin nota en esta evaluación. «A medias» es quien empezó y no terminó: está en INTENTOS EN CURSO.</p>
+        <div id="pFaltan"></div></details>
       <details class="ev-items" id="cursoBox"><summary>⏳ INTENTOS EN CURSO <span id="cursoCount"></span></summary>
         <p class="ev-help">Estudiantes que empezaron y no han terminado. Si se les cerró el juego, continúan solos al volver a entrar con su nombre, en cualquier equipo. «Reiniciar intento» borra ese avance y les da preguntas nuevas: pide al estudiante que recargue la página.</p>
         <div class="ev-table" id="pCurso"></div></details>

@@ -7,6 +7,9 @@ import * as L from './logic.js';
 import * as I from './intentos.js';
 import { RESULT_PREFIX, shortLink, longLink, gameBaseUrl } from './exam.js';
 import { loadNomina } from './nomina.js';
+import { calificarIntento } from './cierre.js';
+import { resumen as salidasDe, fmtFuera, leer as leerSalidas } from './salidas.js';
+import { iniciarIdukay } from './idukay-panel.js';
 import { sha256, keyOk, sessionOk, setSessionKey } from './clave.js';
 
 const $ = id => document.getElementById(id);
@@ -108,7 +111,7 @@ async function saveSettings() {
 const filtered = () => { const f = $('pFilter').value; return f ? rows.filter(r => (r.course || '') === f) : rows; };
 async function loadRows() {
   if (!code) { rows = []; renderRows(); return; }
-  $('pTable').innerHTML = '<p class="ev-help">Cargando notas…</p>';
+  $('pTable').innerHTML = '<p class="ev-help">Cargando notas…</p>'; aMedias = [];
   try { rows = (await Store.listResults(examId())).filter(L.isCompletedRow).sort((a, b) => String(b.timestamp).localeCompare(String(a.timestamp))); }
   catch (e) { rows = []; $('pTable').innerHTML = '<p class="ev-bad">Error de conexión con el servidor.</p>'; return; }
   renderRows(); loadEnCurso();
@@ -118,20 +121,66 @@ async function loadEnCurso() {
   const ex = examId(), box = $('pCurso'); let av;
   try { av = await Store.listAvances(ex); } catch (e) { box.innerHTML = '<p class="ev-bad">No se pudieron leer los intentos en curso.</p>'; return; }
   if (ex !== examId()) return;
-  const list = I.enCurso(av, rows, Store.studentKey);
+  const list = I.enCurso(av, rows, Store.studentKey); aMedias = list; renderFaltan();
   $('cursoCount').textContent = '(' + list.length + ')';
   box.innerHTML = !list.length ? '<p class="ev-help">No hay intentos a medias.</p>' :
-    '<table><thead><tr><th>Apellidos</th><th>Nombres</th><th>Curso</th><th>Intento</th><th>Respondidas</th><th>Última vez</th><th></th></tr></thead><tbody>' + list.map(a =>
-      '<tr><td>' + esc(a.student_lastname) + '</td><td>' + esc(a.student_name) + '</td><td>' + esc(a.course) + '</td><td>' + (a.intento || 1) + '</td><td>' + (a.respondidas || 0) + ' / ' + (a.total || 0) + '</td><td>' +
-      (a.actualizado ? new Date(a.actualizado).toLocaleString('es-EC') : '') + '</td><td><button class="ev-btn rojo xs" data-rei="' + esc(a.id) + '">REINICIAR INTENTO</button></td></tr>').join('') + '</tbody></table>';
+    '<p class="ev-help"><b>CALIFICAR COMO ESTÁ</b>: pone la nota con lo que respondió; las preguntas que faltan cuentan como no respondidas. <b>SOBRE LO RESPONDIDO</b>: la nota es aciertos entre preguntas respondidas, sobre 10 (por ejemplo, si se acabó la hora). Si alguien debe terminar otro día, no lo califiques: al activar el juego continúa donde iba.</p>' +
+    '<table><thead><tr><th>Apellidos</th><th>Nombres</th><th>Curso</th><th>Intento</th><th>Respondidas</th><th>Salidas</th><th>Última vez</th><th></th></tr></thead><tbody>' + list.map(a =>
+      '<tr><td>' + esc(a.student_lastname) + '</td><td>' + esc(a.student_name) + '</td><td>' + esc(a.course) + '</td><td>' + (a.intento || 1) + '</td><td>' + (a.respondidas || 0) + ' / ' + (a.total || 0) + '</td><td class="sal">' + celdaSalidas((I.desempaquetar(a) || {}).salidas) + '</td><td>' +
+      (a.actualizado ? new Date(a.actualizado).toLocaleString('es-EC') : '') + '</td><td><button class="ev-btn amarillo xs" data-calif="' + esc(a.id) + '">CALIFICAR COMO ESTÁ</button> ' + (a.respondidas ? '<button class="ev-btn amarillo xs" data-calif="' + esc(a.id) + '" data-sobre="respondidas">SOBRE LO RESPONDIDO</button> ' : '') + '<button class="ev-btn rojo xs" data-rei="' + esc(a.id) + '">REINICIAR INTENTO</button></td></tr>').join('') + '</tbody></table>';
   box.querySelectorAll('[data-rei]').forEach(b => b.addEventListener('click', () => arm(b, () => Store.reiniciarIntento(ex, b.dataset.rei)
     .then(() => toastT('✔ Intento reiniciado: el estudiante debe recargar la página.'), e => toastT('No se pudo (' + e.message + ')')).then(loadEnCurso))));
+  box.querySelectorAll('[data-calif]').forEach(b => b.addEventListener('click', () => arm(b, async () => {
+    const a = list.find(x => x.id === b.dataset.calif); if (!a) return;
+    try { const f = await calificarIntento({ examId: ex, avance: a, titulo: (bank(code) || {}).title || '', periodo: PERIOD, sobre: b.dataset.sobre || 'total' }); toastT('✔ Nota registrada: ' + I.fmtNota(f.intento2 ? I.nota2(f) : f.grade) + ' (' + (a.respondidas || 0) + ' de ' + (a.total || 0) + ' respondidas).'); }
+    catch (e) { toastT('No se pudo calificar (' + e.message + ')'); }
+    loadRows();
+  })));
+}
+/* Veces y tiempo fuera de la página, con el detalle al tocar. «—» = nota anterior a este registro */
+function celdaSalidas(s) {
+  const x = salidasDe(s); if (!x) return '—';
+  const extra = (x.pregunta ? '<small class="preg">' + x.pregunta + ' con pregunta abierta</small>' : '') + (x.fuera ? '<small class="preg">Salió a las ' + new Date(x.fuera.t).toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit' }) + ' y no ha vuelto</small>' : '');
+  return x.n ? '<details><summary>' + x.texto + '</summary>' + x.lista.map(t => '<small>' + esc(t) + '</small>').join('') + '</details>' + extra : (x.fuera ? '' : x.texto) + extra;
+}
+/* Cursos de la evaluación con su lista completa y la nota final de cada uno: NO HAN RENDIDO e Idukay */
+let aMedias = [], idukay = null;
+function listasCurso() {
+  const b = bank(code) || {}, por = new Map(), medio = new Set(aMedias.map(a => a.id)), rowsP = rows.filter(r => !PERIOD || !(r.answers && r.answers.periodo) || r.answers.periodo === PERIOD);
+  rowsP.forEach(r => { const k = Store.studentKey(r), p = por.get(k); if (!p || String(r.timestamp) > String(p.timestamp)) por.set(k, r); });
+  const con = [...new Set(rowsP.map(r => r.course || ''))].filter(Boolean), cs = Object.keys(ROSTER).filter(c => b.level ? c.indexOf(b.level) === 0 : con.includes(c)); con.forEach(c => { if (!cs.includes(c)) cs.push(c); });
+  return cs.sort().map(course => {
+    const vistos = new Set(), lista = (ROSTER[course] || []).map(full => { const p = L.splitFull(full), k = Store.studentKey({ course, student_lastname: p.lastname, student_name: p.name }), r = por.get(k); vistos.add(k);
+      return { nombre: p.lastname + ', ' + p.name, nota: r ? I.notaFinal(r) : null, estado: medio.has(k) ? 'A medias' : 'Sin intento' }; });
+    por.forEach((r, k) => { if (r.course === course && !vistos.has(k)) lista.push({ nombre: (r.student_lastname || '') + ', ' + (r.student_name || ''), nota: I.notaFinal(r), estado: '' }); });
+    return { course, lista };
+  });
+}
+function renderFaltan() {
+  const f = $('pFilter').value, cs = !code ? [] : listasCurso().filter(c => (!f || c.course === f) && (ROSTER[c.course] || []).length).map(c => ({ course: c.course, total: c.lista.length, l: c.lista.filter(x => x.nota == null) }));
+  $('faltanCount').textContent = cs.length ? '(' + cs.reduce((n, c) => n + c.l.length, 0) + ')' : '';
+  $('pFaltan').innerHTML = !cs.length ? '<p class="ev-help">No hay una nómina cargada para esta evaluación.</p>' : cs.map(c => '<div class="fal-curso"><b>' + esc(c.course) + ' · ' + (c.l.length ? 'faltan ' + c.l.length + ' de ' + c.total : 'todos rindieron (' + c.total + ')') + '</b>' +
+    c.l.map(x => '<span class="' + (x.estado === 'A medias' ? 'medio' : '') + '">' + esc(x.nombre) + (x.estado === 'A medias' ? ' · a medias' : '') + '</span>').join('') + '</div>').join('');
+  if (idukay) idukay.refrescar();
+}
+/* Con plantillas de Idukay de hoy: trae las notas nuevas sin pulsar ACTUALIZAR. Solo vuelve a pintar si algo cambió */
+const marcaNotas = l => l.map(r => Store.studentKey(r) + (r.timestamp || '') + I.notaFinal(r) + (r.intento2 ? 2 : 1)).sort().join('|');
+async function revisarNuevas() {
+  if (!code || $('pBody').hidden || document.querySelector('[data-armed="1"]')) return;
+  const ex = examId(); let l; try { l = (await Store.listResults(ex)).filter(L.isCompletedRow); } catch (e) { return; }
+  if (ex !== examId() || marcaNotas(l) === marcaNotas(rows)) return;
+  rows = l.sort((a, b) => String(b.timestamp).localeCompare(String(a.timestamp))); renderRows(); loadEnCurso();
+}
+/* Suma de los dos intentos; vacío si la nota es anterior a este registro */
+function salidasExcel(r) {
+  const l = r ? [r.answers && r.answers.salidas, r.intento2 && r.intento2.answers && r.intento2.answers.salidas].filter(Boolean).map(leerSalidas) : [];
+  return l.length ? [l.reduce((n, x) => n + x.n, 0), fmtFuera(l.reduce((n, x) => n + x.ms, 0)), l.reduce((n, x) => n + x.p, 0)] : ['', '', ''];
 }
 function renderRows() {
   const sel = $('pFilter'), cur = sel.value, cs = [...new Set(rows.map(r => r.course || ''))].filter(Boolean).sort();
   sel.innerHTML = '<option value="">Todos los cursos</option>' + cs.map(c => '<option>' + esc(c) + '</option>').join('');
   if (cs.includes(cur)) sel.value = cur;
-  const list = filtered();
+  const list = filtered(); renderFaltan();
   $('pCount').textContent = list.length ? list.length + ' registro(s)' : '';
   const n = list.length; $('btnClear').textContent = 'BORRAR ' + n + ' NOTA' + (n === 1 ? '' : 'S') + (sel.value ? ' DE ' + sel.value : ''); $('btnClear').disabled = !n;
   const avg = L.courseAverages(rows);
@@ -139,11 +188,11 @@ function renderRows() {
   if (!n) { $('pTable').innerHTML = '<p class="ev-help">No hay notas guardadas todavía.</p>'; renderItems(); return; }
   const place = new Map(L.rankRows(list, MET).map(x => [x.row, x.pos]));
   $('pTable').innerHTML = '<table><thead><tr><th>Apellidos</th><th>Nombres</th><th>Curso</th><th>Nota final /10</th><th>Intento 1</th><th>Intento 2</th><th>Correctas</th><th>Lugar</th>' +
-    MET.map(m => '<th>' + esc(m.etiqueta) + '</th>').join('') + '<th>Fecha</th><th></th></tr></thead><tbody>' +
+    MET.map(m => '<th>' + esc(m.etiqueta) + '</th>').join('') + '<th title="Veces que salió de la página mientras jugaba y tiempo fuera">Salidas</th><th>Fecha</th><th></th></tr></thead><tbody>' +
     list.map(r => { const g = I.notaFinal(r), s2 = r.intento2; return '<tr><td>' + esc(r.student_lastname) + '</td><td>' + esc(r.student_name) + '</td><td>' + esc(r.course) + '</td>' +
-      '<td><b class="ev-pill ' + (g >= 7 ? 'ok' : g >= 5 ? 'mid' : 'low') + '">' + I.fmtNota(g) + '</b></td><td>' + I.fmtNota(I.nota1(r)) + '</td><td>' + (s2 ? I.fmtNota(I.nota2(r)) : '—') + '</td><td>' + (r.score || 0) + ' / ' + (r.total || 0) + (s2 ? ' · ' + (s2.score || 0) + ' / ' + (s2.total || 0) : '') + '</td><td>' + (place.get(r) || '—') + '</td>' +
+      '<td><b class="ev-pill ' + (g >= 7 ? 'ok' : g >= 5 ? 'mid' : 'low') + '">' + I.fmtNota(g) + '</b></td><td>' + I.fmtNota(I.nota1(r)) + '</td><td>' + (s2 ? I.fmtNota(I.nota2(r)) : '—') + '</td><td>' + (r.score || 0) + ' / ' + (r.total || 0) + (s2 ? ' · ' + (s2.score || 0) + ' / ' + (s2.total || 0) : '') + (r.answers.incompleto ? '<br><small title="Calificada por el docente con lo respondido">incompleta · ' + (r.answers.respondidas || 0) + ' de ' + (r.answers.preguntas_ada || 0) + '</small>' : '') + '</td><td>' + (place.get(r) || '—') + '</td>' +
       MET.map(m => '<td>' + L.fmtMetric(L.metricOf(r, m.clave), m) + '</td>').join('') +
-      '<td>' + (r.timestamp ? new Date(r.timestamp).toLocaleString('es-EC') : '') + '</td><td><button class="ev-del" data-del="' + esc(r.id) + '" title="Borrar esta nota (doble clic) y devolver los intentos">🗑</button></td></tr>'; }).join('') + '</tbody></table>';
+      '<td class="sal">' + celdaSalidas(r.answers.salidas) + (s2 ? '<small>Intento 2:</small>' + celdaSalidas(s2.answers && s2.answers.salidas) : '') + '</td><td>' + (r.timestamp ? new Date(r.timestamp).toLocaleString('es-EC') : '') + '</td><td><button class="ev-del" data-del="' + esc(r.id) + '" title="Borrar esta nota (doble clic) y devolver los intentos">🗑</button></td></tr>'; }).join('') + '</tbody></table>';
   $('pTable').querySelectorAll('[data-del]').forEach(b => b.addEventListener('click', () => arm(b, () => Store.deleteResults(examId(), [b.dataset.del]).then(loadRows, loadRows))));
   renderItems();
 }
@@ -192,7 +241,7 @@ async function exportXlsx() {
     if (f) courses = courses.filter(c => c === f);
     courses.sort();
     const place = new Map(L.rankRows([...byKey.values()], MET).map(x => [x.row, x.pos]));
-    const HEAD = ['Apellidos', 'Nombres', 'Nota /10', 'Correctas', 'Preguntas', 'Estado', 'Fecha', 'Lugar ranking'].concat(MET.map(m => m.etiqueta), ['Intento 1', 'Intento 2', 'Correctas 2']), P1 = HEAD.length - 2;   /* columnas de los intentos (la hoja tiene una más al inicio) */
+    const HEAD = ['Apellidos', 'Nombres', 'Nota /10', 'Correctas', 'Preguntas', 'Estado', 'Fecha', 'Lugar ranking'].concat(MET.map(m => m.etiqueta), ['Intento 1', 'Intento 2', 'Correctas 2', 'Salidas', 'Tiempo fuera', 'Salidas con pregunta abierta']), P1 = HEAD.length - 5;   /* columnas de los intentos (la hoja tiene una más al inicio) */
     const wb = XLSX.utils.book_new(), resumen = [];
     const fmtNota = ws => { const rg = XLSX.utils.decode_range(ws['!ref']); for (let i = rg.s.r; i <= rg.e.r; i++) { for (const k of [3, P1, P1 + 1]) { const c = ws[XLSX.utils.encode_cell({ r: i, c: k })]; if (c && c.t === 'n') c.z = '0.00'; } } };
     courses.forEach(course => {
@@ -202,10 +251,10 @@ async function exportXlsx() {
       lista.forEach((s, i) => {
         const r = byKey.get(Store.studentKey({ course, student_lastname: s.lastname, student_name: s.name }));
         const row = [s.lastname, s.name, r ? I.notaFinal(r) : '', r ? r.score || 0 : '', r ? r.total || 0 : '', r ? 'Completado' : 'Sin intento', r && r.timestamp ? new Date(r.timestamp).toLocaleString('es-EC') : '', r ? place.get(r) || '' : '']
-          .concat(MET.map(m => r ? L.fmtMetric(L.metricOf(r, m.clave), m) : ''), r ? [I.nota1(r), r.intento2 ? I.nota2(r) : '', r.intento2 ? r.intento2.score || 0 : ''] : ['', '', '']);
+          .concat(MET.map(m => r ? L.fmtMetric(L.metricOf(r, m.clave), m) : ''), r ? [I.nota1(r), r.intento2 ? I.nota2(r) : '', r.intento2 ? r.intento2.score || 0 : ''] : ['', '', ''], salidasExcel(r));
         aoa.push([i + 1].concat(row)); resumen.push([course].concat(row));
       });
-      const ws = XLSX.utils.aoa_to_sheet(aoa); ws['!cols'] = [{ wch: 4 }, { wch: 26 }, { wch: 24 }, { wch: 9 }, { wch: 10 }, { wch: 10 }, { wch: 12 }, { wch: 20 }, { wch: 12 }].concat(MET.map(() => ({ wch: 13 })), [{ wch: 10 }, { wch: 10 }, { wch: 12 }]);
+      const ws = XLSX.utils.aoa_to_sheet(aoa); ws['!cols'] = [{ wch: 4 }, { wch: 26 }, { wch: 24 }, { wch: 9 }, { wch: 10 }, { wch: 10 }, { wch: 12 }, { wch: 20 }, { wch: 12 }].concat(MET.map(() => ({ wch: 13 })), [{ wch: 10 }, { wch: 10 }, { wch: 12 }, { wch: 9 }, { wch: 13 }, { wch: 26 }]);
       fmtNota(ws); XLSX.utils.book_append_sheet(wb, ws, course.slice(0, 31));
     });
     const wsR = XLSX.utils.aoa_to_sheet([[JUEGO.titulo + ' · ' + (b.title || code)], ['Exportado: ' + new Date().toLocaleString('es-EC') + (f ? ' · ' + f : '') + (PERIOD ? ' · Periodo ' + PERIOD : '')], [], ['Curso'].concat(HEAD)].concat(resumen));
@@ -379,6 +428,8 @@ $('btnEditBank').addEventListener('click', editBank);
 $('btnForget').addEventListener('click', forgetExam);
 $('pFilter').addEventListener('change', renderRows);
 $('btnXlsx').addEventListener('click', exportXlsx);
+/* evalId lleva el juego: la misma ADA de Idukay usada desde dos juegos se avisa */
+idukay = iniciarIdukay({ boton: $('btnIdukay'), archivo: $('iduFile'), caja: $('iduBox'), cursos: listasCurso, evaluacion: () => (bank(code) || {}).title || code, evalId: () => JUEGO.id + '/' + examId(), fmt: I.fmtNota, avisar: toastT, recargar: revisarNuevas });
 $('btnReload').addEventListener('click', () => { refreshMeta(); loadRows(); });
 $('btnClear').addEventListener('click', clearShown);
 $('btnClearEvery').addEventListener('click', clearEvery);

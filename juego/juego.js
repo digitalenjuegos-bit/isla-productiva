@@ -529,7 +529,7 @@ function cerrarPartida(porHora) {
   ritmo.interrumpir(); guardarPos(); guardar(); cerrada = true; cerrar(); teclas.clear(); mantener = null;
   if (document.pointerLockElement) document.exitPointerLock();
   renderer.setAnimationLoop(null);
-  if (porHora) avisoTiempo(respondidas.size, sesion.preguntas.length); else avisoCerrada(textoCerrada(respondidas.size, sesion.preguntas.length));
+  if (porHora) avisoTiempo(respondidas.size, sesion.preguntas.length); else { avisoCerrada(textoCerrada(respondidas.size, sesion.preguntas.length)); sesion.esperarNota(); }
 }
 function iniciarSala() {
   sesion.alCerrarse(() => cerrarPartida(true));
@@ -559,7 +559,7 @@ async function finalizar() {
   if (!sinLibre) $('final').querySelector('#ev-home')?.insertAdjacentElement('beforebegin', libre);
   mostrarConstructor(ev.valor, antes, ahora);
   mostrarEconomia(ev);
-  if (salaTermina) salaTermina.then(s => { const t = tarjetaSala(tablero.fin || s); if (t) $('final').append(t); }).catch(() => {});
+  if (salaTermina) salaTermina.then(s => { const t = tarjetaSala(tablero.fin || s, sala); if (t) $('final').append(t); }).catch(() => {});
 }
 
 /* Tu puesto en el ranking de esta ADA (solo el propio; el ranking proyectado muestra el top 10) */

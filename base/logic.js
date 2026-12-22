@@ -162,7 +162,7 @@ export function metricOf(r, clave) {
 export const velocidadCuenta = ajustes => !(ajustes && ajustes.velocidad === 'no');
 export const metricasDe = (metricas, ajustes) => (metricas || []).filter(m => m.clave !== 'respuesta' || velocidadCuenta(ajustes));
 export function rankRows(rows, metricas = []) {
-  const list = (rows || []).filter(isCompletedRow).map(r => ({ row: r, name: shortName(r), course: r.course || '', grade: Number(r.grade || 0),
+  const list = (rows || []).filter(isCompletedRow).map(r => ({ row: r, name: shortName(r), course: r.course || '', grade: r.answers.incompleto && r.answers.preguntas_ada ? computeGrade(Number(r.score || 0), r.answers.preguntas_ada) : Number(r.grade || 0),   /* incompleta: cuenta sobre todas las preguntas */
     m: Object.fromEntries(metricas.map(x => [x.clave, metricOf(r, x.clave)])) }));
   const key = (x, met) => { const v = x.m[met.clave]; if (v == null) return Infinity; return met.orden === 'desc' ? -v : v; };
   const cmp = (a, b) => (b.grade - a.grade) || metricas.reduce((d, met) => { if (d) return d; const x = key(a, met), y = key(b, met); return x === y ? 0 : x - y; }, 0);   /* sin dato en ambos: empate, no NaN */

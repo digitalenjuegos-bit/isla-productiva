@@ -201,15 +201,15 @@ export async function iniciarEvaluacion(opts = {}) {
     const enCola = () => ls.get(PENDING, {})[EXAM.examId + '|' + key];
     if (enCola()) { await flushPending(); if (enCola()) { retry(500); return { blocked: true, record: enCola(), enCola: true }; } }
     try {
-      const [rows, remoto, reinicio] = await Promise.all([Store.listResults(EXAM.examId), Store.getAvance(EXAM.examId, key), Store.getReinicio(EXAM.examId, key)]);
+      const [rows, remoto, reinicio, extra] = await Promise.all([Store.listResults(EXAM.examId), Store.getAvance(EXAM.examId, key), Store.getReinicio(EXAM.examId, key), Store.getExtra(EXAM.examId, key)]);
       const found = rows.filter(L.isCompletedRow).find(r => L.recordMatches(r, L.normalizeName(full), course));
-      if (found && !I.puedeRepetir(found, EXAM.settings)) return { blocked: true, record: found };
+      if (found && !I.puedeRepetir(found, extra)) return { blocked: true, record: found };
       const intento = found ? 2 : 1;
       const rec = I.elegirAvance({ local, remoto, reinicio, intento, lsKey: EXAM.lsKey, valido });
       if (local && local !== rec) setLocal(full, null);
       return { blocked: false, intento, base: found || null, reinicio: reinicio || '', rec };
     } catch (e) {
-      if (local && local.completed) return { blocked: true, record: local };
+      if (local && local.completed) return { blocked: true, record: local, sinRed: true };
       const sigue = local && valido(local) ? local : null;
       return { blocked: false, offline: true, intento: (sigue && sigue.intento) || 1, base: (sigue && sigue.base) || null, rec: sigue };
     }
@@ -227,8 +227,8 @@ export async function iniciarEvaluacion(opts = {}) {
       if (res.blocked) {
         const r = res.record, f = r.timestamp ? new Date(r.timestamp).toLocaleString('es-EC') : '';
         msg('Ya completaste esta evaluación' + (f ? ' (registrada el ' + f + ')' : '') + '. Tu nota ' + (r.intento2 ? 'final ' : '') + 'es <b>' + I.fmtNota(I.notaFinal(r)) + '</b> sobre 10' +
-          (r.intento2 ? ' (primer intento ' + I.fmtNota(I.nota1(r)) + ', segundo intento ' + I.fmtNota(I.nota2(r)) + '). Ya usaste tus dos intentos.' : ', con ' + (r.score ?? '?') + ' de ' + (r.total || EXAM.cuantas) + ' aciertos.' +
-            (res.enCola || I.puedeRepetir(r, Object.assign({}, EXAM.settings, { offline: false })) ? ' Tienes un segundo intento, pero hace falta internet para empezarlo: revisa tu conexión y vuelve a intentarlo.' : ' No hay más intentos.')));
+          (r.intento2 ? ' (primer intento ' + I.fmtNota(I.nota1(r)) + ', carrera extra ' + I.fmtNota(I.nota2(r)) + ').' : ', con ' + (r.score ?? '?') + ' de ' + (r.total || EXAM.cuantas) + ' aciertos.') +
+          (res.enCola || res.sinRed ? ' No hay conexión con el servidor: revisa tu internet.' : ''));
         return;
       }
       if (!(await reglas(res))) return;
@@ -240,13 +240,13 @@ export async function iniciarEvaluacion(opts = {}) {
     const hechas = res.rec ? res.rec.answered.length : 0, segundo = res.intento === 2;
     return new Promise(ok => {
       const ov = document.createElement('div'); ov.className = 'ev-overlay';
-      ov.innerHTML = '<div class="ev-card"><h2>' + (segundo ? 'SEGUNDO INTENTO' : 'ANTES DE EMPEZAR') + '</h2>' +
+      ov.innerHTML = '<div class="ev-card"><h2>' + (segundo ? 'CARRERA EXTRA' : 'ANTES DE EMPEZAR') + '</h2>' +
         (hechas ? '<p class="ev-resume"><b>Continúas donde ibas:</b> ' + hechas + ' de ' + EXAM.cuantas + ' preguntas respondidas.</p>' : '') + '<ul class="ev-rules">' +
         '<li>Responderás <b>' + EXAM.cuantas + '</b> preguntas. Tu nota es sobre 10: cada acierto vale ' + String(Math.round(1000 / EXAM.cuantas) / 100).replace('.', ',') + ' puntos.</li>' +
-        (segundo ? '<li>En tu primer intento sacaste <b>' + I.fmtNota(I.nota1(res.base)) + '</b>. Si ahora sacas más, tu nota final será el <b>promedio</b> de los dos; si no, se queda la primera. Nunca baja.</li>'
-          : EXAM.settings.segundo !== false ? '<li>Si sacas menos de <b>' + I.NOTA_MINIMA + '</b>, podrás hacer <b>un segundo intento</b>, que se promedia con el primero si lo mejoras.</li>' : '<li>Tienes <b>un solo intento</b>.</li>') +
+        (segundo ? '<li>Tu docente te habilitó esta oportunidad, con otras preguntas del mismo tema. En la primera sacaste <b>' + I.fmtNota(I.nota1(res.base)) + '</b>. Si ahora sacas más, tu nota final será el <b>promedio</b> de los dos; si no, se queda la primera. Nunca baja.</li>'
+          : '<li>Tienes <b>un solo intento</b>.</li>') +
         '<li>Si se cierra la página, vuelve a entrar con tu nombre y continúas donde ibas, también desde otro equipo. Empezar de nuevo no es posible.</li>' +
-        '<li>' + (segundo ? 'El ranking cuenta solo tu primer intento.</li><li>' : '') + 'En el ranking gana quien acierta más; entre empates, ' + L.metricasDe(JUEGO.metricas, EXAM.settings).map(m => esc(m.etiqueta.toLowerCase())).join(' y luego ') + '. Tu nota no se muestra a tus compañeros.</li>' +
+        '<li>' + (segundo ? 'El ranking cuenta solo la primera.</li><li>' : '') + 'En el ranking gana quien acierta más; entre empates, ' + L.metricasDe(JUEGO.metricas, EXAM.settings).map(m => esc(m.etiqueta.toLowerCase())).join(' y luego ') + '. Tu nota no se muestra a tus compañeros.</li>' +
         (JUEGO.metricas.some(m => m.clave === 'respuesta') ? '<li>Tu nota depende solo de tus aciertos: demorarte en responder <b>no te quita puntos</b>.' + (L.velocidadCuenta(EXAM.settings) ? ' Tu rapidez al acertar solo cuenta para el ranking.' : '') + '</li>' : '') +
         '<li>No cambies de pestaña ni de ventana mientras juegas: tu docente ve cuántas veces saliste de la página y por cuánto tiempo. No cambia tu nota.</li>' +
         (opts.reglasExtra ? '<li>' + opts.reglasExtra + '</li>' : '') + '</ul>' +
@@ -262,7 +262,8 @@ export async function iniciarEvaluacion(opts = {}) {
   /* ══════════ Sesión de juego ══════════ */
   function crearSesion(full, course, res) {
     const p = L.parseName(full), intento = res.intento || 1, base = intento === 2 ? res.base : null;
-    const rec = res.rec || { plan: L.buildPlan(EXAM.questions, EXAM.cuantas, Math.random, base ? I.preguntasVistas(base) : null), answered: [], estado: null, startedAt: new Date().toISOString() };
+    const rec = res.rec || { plan: L.buildPlan(EXAM.questions, EXAM.cuantas, Math.random, base ? I.preguntasVistas(base) : null,
+      TEST || res.reinicio ? null : { turno: (ROSTER[course] || []).indexOf(full), semilla: JUEGO.id + '|' + EXAM.examId + '|' + course }), answered: [], estado: null, startedAt: new Date().toISOString() };
     rec.intento = intento; if (base) rec.base = base; else delete rec.base;
     if (!res.offline) rec.rei = res.reinicio || '';
     const key = Store.studentKey({ course, student_lastname: p.lastname, student_name: p.name });
@@ -322,10 +323,9 @@ export async function iniciarEvaluacion(opts = {}) {
         const row = L.buildResultRow({ studentName: p.name, studentLastname: p.lastname, course, examId: EXAM.examId, answered: rec.answered, total: EXAM.cuantas, metricas,
           extra: { game: JUEGO.id, salidas: TEST ? undefined : Salidas.volver(rec.salidas, Date.now(), false), periodo: nom.period || '', exam_title: EXAM.title, exam_code: EXAM.code } });
         let fila = intento === 2 ? I.combinar(base, row) : row;
-        const repetir = !TEST && intento === 1 && I.puedeRepetir(row, Object.assign({}, EXAM.settings, { offline: false }));
-        /* nota = la de ESTE intento; notaFinal = la que cuenta. ocultar = aún no mostrar las respuestas correctas */
+        /* nota = la de ESTE intento; notaFinal = la que cuenta */
         const out = { nota: row.grade, correctas: row.score, total: row.total, fila, respondidas: rec.answered.slice(), intento,
-          nota1: I.nota1(fila), notaFinal: I.notaFinal(fila), puedeRepetir: repetir, ocultar: repetir };
+          nota1: I.nota1(fila), notaFinal: I.notaFinal(fila), ocultar: false };
         const finish = () => setLocal(full, { completed: true, grade: fila.grade, score: fila.score, total: fila.total, timestamp: fila.timestamp, intento2: intento === 2 ? { grade: row.grade, score: row.score, total: row.total } : null });
         if (TEST) { out.guardado = 'prueba'; out.mensaje = 'Modo prueba del docente: esta nota no se guarda y ningún estudiante pierde su intento.'; }
         else {
@@ -351,14 +351,13 @@ export async function iniciarEvaluacion(opts = {}) {
           '<div class="evf-fila"><div class="evf-nota" aria-label="Tu nota"><span class="evf-nota-l">' + (dos ? 'NOTA FINAL' : 'TU NOTA') + '</span><span class="evf-nota-n ev-big">' + nota + '</span><span class="evf-nota-d">/ 10</span></div>' +
           '<div class="evf-datos">' + datos.map(([v, l]) => '<div class="evf-dato"><span class="evf-v">' + esc(String(v)) + '</span><span class="evf-l">' + esc(String(l).toUpperCase()) + '</span></div>').join('') + '</div></div>' +
           '<p class="ev-save evf-save ' + esc(r.guardado) + '">' + esc(r.mensaje) + '</p>' +
-          (dos ? '<p class="evf-intentos">Primer intento: <b>' + I.fmtNota(r.nota1) + '</b> · Segundo intento: <b>' + I.fmtNota(r.nota) + '</b>. ' + (r.nota > r.nota1 ? 'Mejoraste: tu nota final es el promedio de los dos.' : 'Se conserva la nota de tu primer intento.') + '</p>' : '') +
-          (r.puedeRepetir ? '<p class="evf-intentos"><b>Puedes hacer un segundo intento.</b> Repasa primero: si sacas más, tu nota final será el promedio de los dos; si no, se queda esta. Las respuestas correctas se mostrarán al terminarlo.</p>' : '') +
+          (dos ? '<p class="evf-intentos">Primera nota: <b>' + I.fmtNota(r.nota1) + '</b> · Carrera extra: <b>' + I.fmtNota(r.nota) + '</b>. ' + (r.nota > r.nota1 ? 'Mejoraste: tu nota final es el promedio de los dos.' : 'Se conserva tu primera nota.') + '</p>' : '') +
           '<p class="evf-frase">' + esc(t.frase) + '</p>' +
           '<div class="evf-retro"><div class="evf-bien"><h3>Lo que hiciste bien</h3><ul>' + t.hiciste.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul></div>' +
           '<div class="evf-mejorar"><h3>Lo que debes mejorar</h3><ul>' + t.mejorar.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul></div></div>' +
           '<button class="evf-btn verde evf-pdf" id="ev-pdf" type="button">📄 DESCARGAR MI RETROALIMENTACIÓN (PDF)</button>' +
           '<div class="evf-acciones"><button class="evf-btn azul" id="ev-rev" type="button" aria-expanded="false">VER REVISIÓN DE RESPUESTAS</button>' +
-          '<button class="evf-btn blanco" id="ev-home" type="button">' + (r.puedeRepetir ? 'IR A MI SEGUNDO INTENTO' : 'VOLVER AL INICIO') + '</button></div>' +
+          '<button class="evf-btn blanco" id="ev-home" type="button">' + 'VOLVER AL INICIO' + '</button></div>' +
           '<div class="evf-revision" id="ev-revbox" hidden>' + r.respondidas.slice().sort((a, b) => a.pos - b.pos).map((a, i) =>
             '<div class="ev-rq ' + (a.ok ? 'ok' : 'bad') + '"><b>' + (a.ok ? '✔ ' : '✖ ') + (i + 1) + '. ' + esc(a.q) + '</b><div>Tu respuesta: ' + esc(a.options[a.selectedIdx] ?? '—') + '</div>' +
             (a.ok || r.ocultar ? '' : '<div>Correcta: ' + esc(a.options[a.correctIdx]) + '</div>') + (!r.ocultar && preguntas[a.pos] && preguntas[a.pos].explanation ? '<div class="ev-exp">' + L.renderExplanation(preguntas[a.pos].explanation) + '</div>' : '') + '</div>').join('') +

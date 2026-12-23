@@ -3,7 +3,7 @@
 
 export const LETTERS = ['A', 'B', 'C', 'D'];
 
-import { notaFinal, primeroNuevas } from './intentos.js';
+import { notaFinal, primeroNuevas, repartir } from './intentos.js';
 
 /* ─── Nota ─── */
 export function computeGrade(correct, total) {
@@ -54,8 +54,9 @@ export function clampTarget(target, n, max) {
   const top = Math.min(max || n, n), t = Math.round(Number(target));
   return t >= 1 ? Math.min(t, top) : top;
 }
-export function buildPlan(questions, cuantas, rnd = Math.random, vistas = null) {
-  const elegidas = primeroNuevas(questions.map((_, i) => i), i => questions[i].q, vistas, a => shuffle(a, rnd)).slice(0, cuantas);
+/* reparto ({turno, semilla}): sin preguntas vistas ni reinicio, le toca su parte del banco (repartir en intentos.js) */
+export function buildPlan(questions, cuantas, rnd = Math.random, vistas = null, reparto = null) {
+  const elegidas = (!vistas && repartir(questions.length, cuantas, reparto)) || primeroNuevas(questions.map((_, i) => i), i => questions[i].q, vistas, a => shuffle(a, rnd)).slice(0, cuantas);
   return shuffle(elegidas, rnd).map(qi => {
     const q = questions[qi], ans = correctIndexOf(q);
     const order = q.noShuffle ? q.options.map((_, i) => i) : shuffle(q.options.map((_, i) => i), rnd);

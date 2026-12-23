@@ -42,7 +42,7 @@ export async function deleteResults(examId, ids) {
   for (const id of ids) { await fb(G + 'notas/' + fbKey(examId) + '/' + fbKey(id), 'DELETE'); await deleteAvance(examId, id); }
 }
 export async function deleteAllResults(examId) {
-  for (const n of ['notas/', 'avances/', 'reinicios/']) await fb(G + n + fbKey(examId), 'DELETE');
+  for (const n of ['notas/', 'avances/', 'reinicios/', 'extra/']) await fb(G + n + fbKey(examId), 'DELETE');
 }
 
 /* ══════════ Avance de los intentos en curso (de este juego) ══════════
@@ -59,6 +59,11 @@ export async function listAvances(examId) {
   const o = await fbRetry(G + 'avances/' + fbKey(examId));
   return Object.entries(o || {}).map(([k, v]) => Object.assign({}, v, { id: k }));
 }
+/* Carrera extra que el docente habilita a un estudiante: ver puedeRepetir() en intentos.js */
+export const getExtra = (examId, key) => fbRetry(G + 'extra/' + fbKey(examId) + '/' + key);
+export const listExtras = async examId => (await fbRetry(G + 'extra/' + fbKey(examId))) || {};
+export const saveExtra = (examId, key, v) => fb(G + 'extra/' + fbKey(examId) + '/' + key, 'PUT', v);
+export const deleteExtra = (examId, key) => fb(G + 'extra/' + fbKey(examId) + '/' + key, 'DELETE');
 export const getReinicio = async (examId, key) => str(await fbRetry(G + 'reinicios/' + fbKey(examId) + '/' + key));
 export async function reiniciarIntento(examId, key) {
   await fb(G + 'reinicios/' + fbKey(examId) + '/' + key, 'PUT', 'r' + Date.now().toString(36));
@@ -68,7 +73,7 @@ export async function countEveryResult() {
   const all = (await fb(G + 'notas')) || {};
   return Object.values(all).reduce((n, ex) => n + Object.keys(ex || {}).length, 0);
 }
-export async function deleteEveryResult() { for (const n of ['notas', 'avances', 'reinicios']) await fb(G + n, 'DELETE'); }
+export async function deleteEveryResult() { for (const n of ['notas', 'avances', 'reinicios', 'extra']) await fb(G + n, 'DELETE'); }
 
 /* ══════════ Sala en línea (ver sala.js): solo competencia, nunca notas ══════════ */
 const MUDO = { mudo: true };   /* sin eco en la respuesta, para gastar menos descarga */

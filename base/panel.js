@@ -95,14 +95,13 @@ async function loadSettings() {
     usarAjustes(st);
     $('setRanking').value = st.ranking === 'off' ? 'off' : 'visible';
     $('setOpen').value = st.open === false ? '0' : '1';
-    $('setSegundo').value = st.segundo === false ? '0' : '1';
     $('setQuestions').value = st.questions ? String(st.questions) : '';
     $('setExtra').querySelectorAll('[data-extra]').forEach(s => { s.value = String(st[s.dataset.extra]); });
   } catch (e) { $('setSaved').textContent = 'No se pudieron leer los ajustes.'; }
 }
 async function saveSettings() {
   if (!code) return;
-  const st = { ranking: $('setRanking').value, open: $('setOpen').value === '1', segundo: $('setSegundo').value === '1', questions: Number($('setQuestions').value) || null };
+  const st = { ranking: $('setRanking').value, open: $('setOpen').value === '1', questions: Number($('setQuestions').value) || null };
   $('setExtra').querySelectorAll('[data-extra]').forEach(s => { st[s.dataset.extra] = s.value; });
   $('setSaved').textContent = 'Guardando…';
   try { await Store.saveSettings(examId(), st); usarAjustes(st); $('setSaved').textContent = '✔ Guardado'; } catch (e) { $('setSaved').textContent = 'No se pudo guardar (' + e.message + ').'; }
@@ -110,10 +109,12 @@ async function saveSettings() {
 
 /* ══════════ Notas ══════════ */
 const filtered = () => { const f = $('pFilter').value; return f ? rows.filter(r => (r.course || '') === f) : rows; };
+let extras = {};
+async function cargarExtras() { const ex = examId(); const x = await Store.listExtras(ex).catch(() => ({})); if (ex === examId()) extras = x; }
 async function loadRows() {
   if (!code) { rows = []; renderRows(); return; }
   $('pTable').innerHTML = '<p class="ev-help">Cargando notas…</p>'; aMedias = [];
-  try { rows = (await Store.listResults(examId())).filter(L.isCompletedRow).sort((a, b) => String(b.timestamp).localeCompare(String(a.timestamp))); }
+  try { extras = {}; const [l] = await Promise.all([Store.listResults(examId()), cargarExtras()]); rows = l.filter(L.isCompletedRow).sort((a, b) => String(b.timestamp).localeCompare(String(a.timestamp))); }
   catch (e) { rows = []; $('pTable').innerHTML = '<p class="ev-bad">Error de conexión con el servidor.</p>'; return; }
   renderRows(); loadEnCurso();
 }
@@ -192,12 +193,16 @@ function renderRows() {
   $('pAvgs').innerHTML = avg.map(a => '<span class="ev-chip"><b>' + esc(a.course) + '</b> ' + a.avg.toFixed(2) + ' <small>(' + a.n + ')</small></span>').join('');
   if (!n) { $('pTable').innerHTML = '<p class="ev-help">No hay notas guardadas todavía.</p>'; renderItems(); return; }
   const place = new Map(L.rankRows(list, MET).map(x => [x.row, x.pos]));
-  $('pTable').innerHTML = '<table><thead><tr><th>Apellidos</th><th>Nombres</th><th>Curso</th><th>Nota final /10</th><th>Intento 1</th><th>Intento 2</th><th>Correctas</th><th>Lugar</th>' +
+  $('pTable').innerHTML = '<table><thead><tr><th>Apellidos</th><th>Nombres</th><th>Curso</th><th>Nota final /10</th><th>Primera nota</th><th>Carrera extra</th><th>Correctas</th><th>Lugar</th>' +
     MET.map(m => '<th>' + esc(m.etiqueta) + '</th>').join('') + '<th title="Veces que salió de la página mientras jugaba y tiempo fuera">Salidas</th><th>Fecha</th><th></th></tr></thead><tbody>' +
     list.map(r => { const g = I.notaFinal(r), s2 = r.intento2; return '<tr><td>' + esc(r.student_lastname) + '</td><td>' + esc(r.student_name) + '</td><td>' + esc(r.course) + '</td>' +
-      '<td><b class="ev-pill ' + (g >= 7 ? 'ok' : g >= 5 ? 'mid' : 'low') + '">' + I.fmtNota(g) + '</b></td><td>' + I.fmtNota(I.nota1(r)) + '</td><td>' + (s2 ? I.fmtNota(I.nota2(r)) : '—') + '</td><td>' + (r.score || 0) + ' / ' + (r.total || 0) + (s2 ? ' · ' + (s2.score || 0) + ' / ' + (s2.total || 0) : '') + (r.answers.incompleto ? '<br><small title="Calificada por el docente con lo respondido">incompleta · ' + (r.answers.respondidas || 0) + ' de ' + (r.answers.preguntas_ada || 0) + '</small>' : '') + '</td><td>' + (place.get(r) || '—') + '</td>' +
+      '<td><b class="ev-pill ' + (g >= 7 ? 'ok' : g >= 5 ? 'mid' : 'low') + '">' + I.fmtNota(g) + '</b></td><td>' + I.fmtNota(I.nota1(r)) + '</td><td>' + (s2 ? I.fmtNota(I.nota2(r)) : I.puedeRepetir(r, extras[Store.studentKey(r)]) ? '<span class="ev-good">✔ Habilitada</span> <button class="ev-btn gris xs" data-extra-no="' + esc(String(r.id)) + '">QUITAR</button>' : '<button class="ev-btn azul xs" data-extra-si="' + esc(String(r.id)) + '" title="Este estudiante podrá jugar una vez más, con otras preguntas del mismo tema">HABILITAR</button>') + '</td><td>' + (r.score || 0) + ' / ' + (r.total || 0) + (s2 ? ' · ' + (s2.score || 0) + ' / ' + (s2.total || 0) : '') + (r.answers.incompleto ? '<br><small title="Calificada por el docente con lo respondido">incompleta · ' + (r.answers.respondidas || 0) + ' de ' + (r.answers.preguntas_ada || 0) + '</small>' : '') + '</td><td>' + (place.get(r) || '—') + '</td>' +
       MET.map(m => '<td>' + L.fmtMetric(L.metricOf(r, m.clave), m) + '</td>').join('') +
-      '<td class="sal">' + celdaSalidas(r.answers.salidas) + (s2 ? '<small>Intento 2:</small>' + celdaSalidas(s2.answers && s2.answers.salidas) : '') + '</td><td>' + (r.timestamp ? new Date(r.timestamp).toLocaleString('es-EC') : '') + '</td><td><button class="ev-del" data-del="' + esc(r.id) + '" title="Borrar esta nota (doble clic) y devolver los intentos">🗑</button></td></tr>'; }).join('') + '</tbody></table>';
+      '<td class="sal">' + celdaSalidas(r.answers.salidas) + (s2 ? '<small>Extra:</small>' + celdaSalidas(s2.answers && s2.answers.salidas) : '') + '</td><td>' + (r.timestamp ? new Date(r.timestamp).toLocaleString('es-EC') : '') + '</td><td><button class="ev-del" data-del="' + esc(r.id) + '" title="Borrar esta nota (doble clic) y devolver los intentos">🗑</button></td></tr>'; }).join('') + '</tbody></table>';
+  /* Carrera extra: solo para quien el docente elija */
+  const conExtra = (b, f, msg) => { b.disabled = true; f().then(() => toastT(msg), e => toastT('No se pudo (' + e.message + ')')).then(() => cargarExtras().then(renderRows)); };
+  $('pTable').querySelectorAll('[data-extra-si]').forEach(b => b.addEventListener('click', () => { const r = rows.find(x => String(x.id) === b.dataset.extraSi); if (r) conExtra(b, () => Store.saveExtra(examId(), Store.studentKey(r), I.nuevaExtra(r)), '✔ ' + (r.student_name || '') + ' ya puede entrar con su nombre a su carrera extra.'); }));
+  $('pTable').querySelectorAll('[data-extra-no]').forEach(b => b.addEventListener('click', () => { const r = rows.find(x => String(x.id) === b.dataset.extraNo); if (r) conExtra(b, () => Store.deleteExtra(examId(), Store.studentKey(r)), 'Carrera extra quitada.'); }));
   $('pTable').querySelectorAll('[data-del]').forEach(b => b.addEventListener('click', () => arm(b, () => Store.deleteResults(examId(), [b.dataset.del]).then(loadRows, loadRows))));
   renderItems();
 }
@@ -428,7 +433,7 @@ $('btnTest').addEventListener('click', () => { const q = withDb(new URLSearchPar
 $('btnLive').addEventListener('click', () => { const q = withDb(new URLSearchParams({ ada: code })); window.open(gameBaseUrl() + 'ranking.html?' + q, '_blank'); });
 $('btnSala').hidden = !JUEGO.sala;
 $('btnSala').addEventListener('click', () => { const q = withDb(new URLSearchParams(code ? { ada: code } : {})); window.open(gameBaseUrl() + 'sala.html?' + q, '_blank'); });
-['setRanking', 'setOpen', 'setSegundo', 'setQuestions'].forEach(id => $(id).addEventListener('change', saveSettings));
+['setRanking', 'setOpen', 'setQuestions'].forEach(id => $(id).addEventListener('change', saveSettings));
 $('btnEditBank').addEventListener('click', editBank);
 $('btnForget').addEventListener('click', forgetExam);
 $('pFilter').addEventListener('change', renderRows);

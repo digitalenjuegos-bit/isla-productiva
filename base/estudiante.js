@@ -263,7 +263,7 @@ export async function iniciarEvaluacion(opts = {}) {
   function crearSesion(full, course, res) {
     const p = L.parseName(full), intento = res.intento || 1, base = intento === 2 ? res.base : null;
     const rec = res.rec || { plan: L.buildPlan(EXAM.questions, EXAM.cuantas, Math.random, base ? I.preguntasVistas(base) : null,
-      TEST || res.reinicio ? null : { turno: (ROSTER[course] || []).indexOf(full), semilla: JUEGO.id + '|' + EXAM.examId + '|' + course }), answered: [], estado: null, startedAt: new Date().toISOString() };
+      TEST || res.reinicio ? null : { turno: (ROSTER[course] || []).indexOf(full), semilla: [JUEGO.id, EXAM.examId, course, Store.sorteoActual()].join('|') }), answered: [], estado: null, startedAt: new Date().toISOString() };
     rec.intento = intento; if (base) rec.base = base; else delete rec.base;
     if (!res.offline) rec.rei = res.reinicio || '';
     const key = Store.studentKey({ course, student_lastname: p.lastname, student_name: p.name });

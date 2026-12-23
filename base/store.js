@@ -3,7 +3,7 @@
    Propio de este juego:   juegos/<JUEGO.id>/notas, avances, reinicios, ajustes, activa, curso_activo. */
 import { JUEGO, FIREBASE_DB_URL, FIREBASE_ROOT } from './config.js';
 import { slugify } from './logic.js';
-import { ajustarHora, leerEstado, nuevoEstado, estaActivo } from './candado.js';
+import { ajustarHora, leerEstado, nuevoEstado, nuevoSorteo, estaActivo } from './candado.js';
 
 export const DEFAULT_SETTINGS = Object.freeze(Object.assign(
   { ranking: 'visible', open: true, questions: null, segundo: true },
@@ -26,9 +26,14 @@ const str = v => (typeof v === 'string' && v ? v : null);
 
 /* ══════════ Estado del juego: activo / inactivo, siempre con hora de cierre (ver candado.js) ══════════
    juegos/<id>/estado = { activo: bool, hasta: ms }. Sin dato o sin hora de cierre: INACTIVO. */
-export async function getEstado() { const [v] = await Promise.all([fbRetry(G + 'estado'), ajustarHora()]); return leerEstado(v); }
-export async function activarJuego(activo) { await ajustarHora(); const e = nuevoEstado(activo); await fb(G + 'estado', 'PUT', e); return leerEstado(e); }
+export async function getEstado() { const [v] = await Promise.all([fbRetry(G + 'estado'), ajustarHora()]); return anotar(leerEstado(v)); }
+export async function activarJuego(activo) { await ajustarHora(); let previo = null; try { previo = leerEstado(await fb(G + 'estado')); } catch (err) {}
+  const e = nuevoEstado(activo, undefined, activo && estaActivo(previo) && previo.sorteo ? previo.sorteo : undefined); await fb(G + 'estado', 'PUT', e); return leerEstado(e); }
 export { estaActivo };
+/* Sorteo de la clase leído la última vez; sin dato (sin red), el día */
+let sorteo = ''; const anotar = e => { sorteo = e.sorteo || ''; return e; };
+export const sorteoActual = () => sorteo || new Date().toDateString();
+export async function cambiarSorteo() { await fb(G + 'estado/sorteo', 'PUT', nuevoSorteo()); }
 
 /* ══════════ Notas (de este juego) ══════════ */
 export async function listResults(examId) {

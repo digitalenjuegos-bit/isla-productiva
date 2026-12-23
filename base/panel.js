@@ -8,6 +8,7 @@ import * as I from './intentos.js';
 import { RESULT_PREFIX, shortLink, longLink, gameBaseUrl } from './exam.js';
 import { loadNomina } from './nomina.js';
 import { calificarIntento } from './cierre.js';
+import { botonCerrarIntentos } from './cerrar-intentos.js';
 import { resumen as salidasDe, fmtFuera, leer as leerSalidas } from './salidas.js';
 import { iniciarIdukay } from './idukay-panel.js';
 import { sha256, keyOk, sessionOk, setSessionKey } from './clave.js';
@@ -117,6 +118,7 @@ async function loadRows() {
   renderRows(); loadEnCurso();
 }
 /* Intentos empezados y sin terminar: quién va por dónde, con botón para reiniciar */
+let avisoCierre = '';
 async function loadEnCurso() {
   const ex = examId(), box = $('pCurso'); let av;
   try { av = await Store.listAvances(ex); } catch (e) { box.innerHTML = '<p class="ev-bad">No se pudieron leer los intentos en curso.</p>'; return; }
@@ -128,6 +130,9 @@ async function loadEnCurso() {
     '<table><thead><tr><th>Apellidos</th><th>Nombres</th><th>Curso</th><th>Intento</th><th>Respondidas</th><th>Salidas</th><th>Última vez</th><th></th></tr></thead><tbody>' + list.map(a =>
       '<tr><td>' + esc(a.student_lastname) + '</td><td>' + esc(a.student_name) + '</td><td>' + esc(a.course) + '</td><td>' + (a.intento || 1) + '</td><td>' + (a.respondidas || 0) + ' / ' + (a.total || 0) + '</td><td class="sal">' + celdaSalidas((I.desempaquetar(a) || {}).salidas) + '</td><td>' +
       (a.actualizado ? new Date(a.actualizado).toLocaleString('es-EC') : '') + '</td><td><button class="ev-btn amarillo xs" data-calif="' + esc(a.id) + '">CALIFICAR COMO ESTÁ</button> ' + (a.respondidas ? '<button class="ev-btn amarillo xs" data-calif="' + esc(a.id) + '" data-sobre="respondidas">SOBRE LO RESPONDIDO</button> ' : '') + '<button class="ev-btn rojo xs" data-rei="' + esc(a.id) + '">REINICIAR INTENTO</button></td></tr>').join('') + '</tbody></table>';
+  botonCerrarIntentos({ caja: box, lista: list, curso: $('pFilter').value, clases: { abrir: 'ev-btn rojo', ok: 'ev-btn rojo', no: 'ev-btn gris' }, esc, nota: L.computeGrade, releer: () => Store.listAvances(ex),
+    calificar: (a, sobre) => calificarIntento({ examId: ex, avance: a, titulo: (bank(code) || {}).title || '', periodo: PERIOD, sobre }), borrar: a => Store.reiniciarIntento(ex, a.id), alTerminar: t => { avisoCierre = t; loadRows(); } });
+  if (avisoCierre) { const p = document.createElement('p'); p.id = 'ciHecho'; p.className = 'ev-help'; p.setAttribute('role', 'status'); p.textContent = avisoCierre; box.prepend(p); avisoCierre = ''; }
   box.querySelectorAll('[data-rei]').forEach(b => b.addEventListener('click', () => arm(b, () => Store.reiniciarIntento(ex, b.dataset.rei)
     .then(() => toastT('✔ Intento reiniciado: el estudiante debe recargar la página.'), e => toastT('No se pudo (' + e.message + ')')).then(loadEnCurso))));
   box.querySelectorAll('[data-calif]').forEach(b => b.addEventListener('click', () => arm(b, async () => {

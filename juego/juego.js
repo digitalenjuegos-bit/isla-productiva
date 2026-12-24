@@ -25,6 +25,7 @@ import * as P from './perfil.js';
 import { crearConstructor, vitrina } from './avatar.js';
 import { cargar } from './modelos3d.js';
 import { armarEntorno } from './entorno.js';
+import { crearAmbiente } from './ambiente.js';
 import { crearMovimiento } from './movimiento.js';
 import { crearCelebracion } from './celebrar.js';
 import { sonar, alternarMudo, estaMudo } from './sonido.js';
@@ -78,6 +79,7 @@ agua.rotation.x = -Math.PI / 2; agua.position.set(M.W / 2, M.AGUA + 0.85, M.D / 
 M.generar();
 M.construirTodo(scene);
 const entorno = armarEntorno({ scene, camera, renderer, sol, C });   /* nubes, islotes, velero, maquetas y sombras */
+const ambiente = crearAmbiente({ scene, camera, renderer, agua, sol, C, SUELO: M.SUELO });   /* hora del día, mar, hojas y aves: solo se ve */
 const reconstruir = () => { M.construirTodo(scene); entorno.sombras(); };
 function ajustarTamano() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
 addEventListener('resize', ajustarTamano); ajustarTamano();
@@ -112,14 +114,14 @@ function medirRendimiento(now) {
 }
 
 /* ══════════ Portada: la isla gira despacio detrás del menú ══════════ */
-document.body.classList.add('en-portada');
+document.body.classList.add('en-portada'); const CENTRO_ISLA = new THREE.Vector3(C, M.SUELO, C);
 $('juego').hidden = false;
 scene.fog.near = 60; scene.fog.far = 140;
 renderer.setAnimationLoop(now => {
   const a = now / 14000;
   camera.position.set(C + Math.cos(a) * 40, 24, C + Math.sin(a) * 40);
   camera.lookAt(C, M.SUELO - 1, C);
-  entorno.mover(now, true);
+  entorno.mover(now, true); ambiente.mover(1 / 60, 0, 1, CENTRO_ISLA);
   renderer.render(scene, camera);
 });
 $('ipComo').addEventListener('click', () => { $('ipComoCapa').hidden = false; });
@@ -684,7 +686,7 @@ bucleJuego = now => {
   if (st.fase === 'construir' && seg <= 5 && seg > 0 && seg !== camara.ultimoSeg) sonar.reloj();
   camara.ultimoSeg = seg;
   moverParticulas(dt / 1000);
-  camara(dt / 1000); entorno.mover(now);
+  camara(dt / 1000); entorno.mover(now); ambiente.mover(dt / 1000, sesion.preguntas.length > 1 ? (respondidas.size - 1) / (sesion.preguntas.length - 1) : 0, (AJ.calidad === 'auto' ? calidadAuto : AJ.calidad) === 'baja' ? 0 : movi.fx.potencia, pos);
   movi.mover(dt / 1000, { pos, vel, enSuelo, tercera, yaw, pitch, activo: activo && enIsla(), calidad: AJ.calidad === 'auto' ? calidadAuto : AJ.calidad });
   const h = enIsla() ? mira() : null;
   marco.visible = !!h; if (h) marco.position.set(h.x + 0.5, h.y + 0.5, h.z + 0.5);
@@ -721,4 +723,4 @@ if (st.fase === 'pregunta' && st.qPos != null && respondidas.has(st.qPos)) {
 if (st.fase === 'lote' && respondidas.size) mostrarLote();
 else if (st.fase === 'construir') empezarConstruir(true);
 else siguiente();
-window.__isla = { sala, movi, get respondidas() { return respondidas; }, st, evaluar, sesion, romper, poner, pos, teclas, M, girar(y, p) { yaw = y; pitch = p; }, get yaw() { return yaw; }, perfil, cambiarVista, vivos, mira, camera, deshacer, hist, AJ, get calidad() { return calidadAuto; }, entrarLibre, renderer, get fig() { return fig; }, info: () => ({ tri: renderer.info.render.triangles, llamadas: renderer.info.render.calls, nivel: M.nivelModelos() }) };   /* solo para pruebas */
+window.__isla = { sala, movi, ambiente, get respondidas() { return respondidas; }, st, evaluar, sesion, romper, poner, pos, teclas, M, girar(y, p) { yaw = y; pitch = p; }, get yaw() { return yaw; }, perfil, cambiarVista, vivos, mira, camera, deshacer, hist, AJ, get calidad() { return calidadAuto; }, entrarLibre, renderer, get fig() { return fig; }, info: () => ({ tri: renderer.info.render.triangles, llamadas: renderer.info.render.calls, nivel: M.nivelModelos() }) };   /* solo para pruebas */

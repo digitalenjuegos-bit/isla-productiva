@@ -6,6 +6,7 @@
 <title>Sala en línea</title>
 <meta name="robots" content="noindex">
 <link rel="stylesheet" href="base/base.css">
+<link rel="stylesheet" href="base/apertura.css">
 <link rel="stylesheet" href="base/podio.css">
 </head>
 <body class="ev-page ev-live sala-pag">
@@ -50,6 +51,6 @@
     <p class="sala-red" id="sRed"></p>
   </div>
 </main>
-<script type="module">import { iniciarSalaDocente } from './base/sala-docente.js'; import { calificador } from './base/cierre.js'; import { crearPodio } from './base/podio.js'; iniciarSalaDocente({ calificador: calificador(), podio: crearPodio() });</script>
+<script type="module">import { iniciarSalaDocente } from './base/sala-docente.js'; import { calificador } from './base/cierre.js'; import { crearPodio } from './base/podio.js'; iniciarSalaDocente({ calificador: calificador(), podio: crearPodio() }); import { montarApertura } from './base/apertura.js'; montarApertura('./juego/apertura/');</script>
 </body>
 </html>

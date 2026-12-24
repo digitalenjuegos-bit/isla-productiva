@@ -27,7 +27,7 @@ function conModelo(ap) {
     torso.scale.y = 1 + aire * 0.006; cabeza.position.y = aire * 0.006; cabeza.rotation.z = Math.sin(fase) * 0.025 * paso;
   }
   animar(0, 0);
-  return { grupo: g, animar };
+  return { grupo: g, animar, brazos, piernas };
 }
 
 function conCajas(ap) {
@@ -71,7 +71,7 @@ function conCajas(ap) {
     const s = velocidad > 0.3 ? Math.sin(fase) * 0.6 : 0;
     piernaI.rotation.x = s; piernaD.rotation.x = -s; brazoI.rotation.x = -s * 0.8; brazoD.rotation.x = s * 0.8;
   }
-  return { grupo: g, animar };
+  return { grupo: g, animar, brazos: [brazoI, brazoD], piernas: [piernaI, piernaD] };
 }
 
 /* Vista pequeña del constructor girando (pantalla final y vestuario) */

@@ -25,6 +25,7 @@ import * as P from './perfil.js';
 import { crearConstructor, vitrina } from './avatar.js';
 import { cargar } from './modelos3d.js';
 import { armarEntorno } from './entorno.js';
+import { crearMovimiento } from './movimiento.js';
 import { sonar, alternarMudo, estaMudo } from './sonido.js';
 
 const $ = id => document.getElementById(id);
@@ -154,6 +155,9 @@ let matSel = 'madera', modo = 'romper';
 /* Perfil del constructor (experiencia y apariencia, de una ADA a otra) */
 let fig = crearConstructor(P.apariencia(perfil.apariencia)); fig.grupo.visible = false; scene.add(fig.grupo);
 conPersonaje.then(ok => { if (!ok) return; scene.remove(fig.grupo); fig = crearConstructor(P.apariencia(perfil.apariencia)); fig.grupo.visible = false; scene.add(fig.grupo); });
+/* Efectos de movimiento: solo dibujan (ver movimiento.js) */
+const movi = crearMovimiento({ scene, camera, renderer, sueloEn: p => M.get(Math.floor(p.x), Math.floor(p.y - 0.3), Math.floor(p.z)), colores: t => (M.COL[t] || [0xc9b28a])[0] });
+const vestirMovi = () => movi.vestir(fig, P.apariencia(perfil.apariencia).c.cuerpo); vestirMovi(); conPersonaje.then(ok => { if (ok) vestirMovi(); });
 let tercera = !!st.tercera;
 
 /* Lo que el estudiante ya cambió en este equipo (al reanudar) */
@@ -279,7 +283,7 @@ function moverParticulas(dt) {
 const FUEGOS = [0xff5a5f, 0xffd23f, 0x3fd0c9, 0x9b7bff, 0x7ee36b];
 function celebrar(p) {
   sonar.proyecto(); entorno.completar(p.nombre);
-  const cx = p.x0 + 2, cz = p.z0 + 2;
+  const cx = p.x0 + 2, cz = p.z0 + 2; movi.fiesta(cx, M.SUELO + 1, cz, p.color);
   for (let k = 0; k < 4; k++) setTimeout(() => particulas(cx + (Math.random() - 0.5) * 3, M.SUELO + 5 + Math.random() * 2, cz + (Math.random() - 0.5) * 3, FUEGOS[(k + p.bono) % FUEGOS.length], 34, { rapidez: 5, vida: 1.3, grav: 4, arriba: 1 }), k * 220);
   const f = $('ipFiesta'); f.textContent = '¡' + p.nombre + ' completa! +' + p.bono; f.style.setProperty('--c', hex(p.color));
   f.classList.remove('show'); void f.offsetWidth; f.classList.add('show');
@@ -292,14 +296,14 @@ const dentroJugador = (x, y, z) => x + 1 > pos.x - R && x < pos.x + R && z + 1 >
 function romper() {
   const h = mira(); if (!h || h.y === 0) return;
   const t = M.get(h.x, h.y, h.z), k = h.x + ',' + h.y + ',' + h.z, color = (M.COL[t] || [0x999999, 0x999999])[1];
-  sonar.romper(t === M.B.ROCA || t === M.B.PIEDRA || t === M.B.LADRILLO || t === M.B.VIDRIO);
+  movi.golpe('romper'); sonar.romper(t === M.B.ROCA || t === M.B.PIEDRA || t === M.B.LADRILLO || t === M.B.VIDRIO);
   const paso = { tipo: 'romper', x: h.x, y: h.y, z: h.z, t, puesto: st.bloques[k] || null, gano: null };
   if (st.bloques[k]) { st.inv[st.bloques[k]]++; delete st.bloques[k]; }
   else { st.quitados.push(k); const m = RECOLECTA[t]; if (m) { st.inv[m]++; paso.gano = m; avisar('+1 ' + MATS[m].nombre.toLowerCase()); sonar.recolectar(); } }
   recordar(paso);
   const copia = M.copiaModelo(t, h.x, h.y, h.z);
   M.set(h.x, h.y, h.z, M.B.AIRE); M.actualizarEn(scene, h.x, h.z); entorno.sombras();
-  fantasma(h.x, h.y, h.z, color, copia); particulas(h.x + 0.5, h.y + 0.5, h.z + 0.5, color, 12);
+  movi.impacto(h.x + 0.5, h.y + 0.5, h.z + 0.5, color, t === M.B.ROCA || t === M.B.PIEDRA || t === M.B.LADRILLO || t === M.B.VIDRIO); fantasma(h.x, h.y, h.z, color, copia); particulas(h.x + 0.5, h.y + 0.5, h.z + 0.5, color, 12);
   actualizarHud(); guardar();
 }
 function poner() {
@@ -310,7 +314,7 @@ function poner() {
   st.inv[matSel]--; st.bloques[x + ',' + y + ',' + z] = matSel; recordar({ tipo: 'poner', x, y, z, m: matSel });
   M.set(x, y, z, MATS[matSel].bloque); M.actualizarEn(scene, x, z); entorno.sombras(); sonar.poner();
   if (st.fase === 'construir') avisoCosto(matSel, x, z);
-  particulas(x + 0.5, y + 0.05, z + 0.5, MATS[matSel].color, 6, { rapidez: 1.6, vida: 0.4, arriba: 1 });
+  movi.golpe('poner'); movi.bloque(x, y, z, M.copiaModelo(MATS[matSel].bloque, x, y, z), MATS[matSel].color);
   actualizarHud(); revisarProyectos(); guardar();
 }
 /* ══════════ Deshacer (últimas 30 acciones de esta partida) ══════════ */
@@ -676,11 +680,12 @@ bucleJuego = now => {
   camara.ultimoSeg = seg;
   moverParticulas(dt / 1000);
   camara(dt / 1000); entorno.mover(now);
+  movi.mover(dt / 1000, { pos, vel, enSuelo, tercera, yaw, pitch, activo: activo && enIsla(), calidad: AJ.calidad === 'auto' ? calidadAuto : AJ.calidad });
   const h = enIsla() ? mira() : null;
   marco.visible = !!h; if (h) marco.position.set(h.x + 0.5, h.y + 0.5, h.z + 0.5);
   $('ipReloj').textContent = fmt(st.tiempoMs);
   const b = $('ipBuild'); b.textContent = st.fase === 'construir' ? '⏱ ' + Math.ceil(st.buildLeft) + ' s' : st.fase === 'libre' ? '∞ LIBRE' : ''; b.classList.toggle('low', st.fase === 'construir' && st.buildLeft <= 5);
-  renderer.render(scene, camera);
+  movi.dibujar(() => renderer.render(scene, camera), tercera);
 };
 renderer.setAnimationLoop(bucleJuego);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) ultimo = performance.now(); else { teclas.clear(); guardarPos(); guardar(); } });
@@ -711,4 +716,4 @@ if (st.fase === 'pregunta' && st.qPos != null && respondidas.has(st.qPos)) {
 if (st.fase === 'lote' && respondidas.size) mostrarLote();
 else if (st.fase === 'construir') empezarConstruir(true);
 else siguiente();
-window.__isla = { sala, get respondidas() { return respondidas; }, st, evaluar, sesion, romper, poner, pos, teclas, M, girar(y, p) { yaw = y; pitch = p; }, get yaw() { return yaw; }, perfil, cambiarVista, vivos, mira, camera, deshacer, hist, AJ, get calidad() { return calidadAuto; }, entrarLibre, renderer, get fig() { return fig; }, info: () => ({ tri: renderer.info.render.triangles, llamadas: renderer.info.render.calls, nivel: M.nivelModelos() }) };   /* solo para pruebas */
+window.__isla = { sala, movi, get respondidas() { return respondidas; }, st, evaluar, sesion, romper, poner, pos, teclas, M, girar(y, p) { yaw = y; pitch = p; }, get yaw() { return yaw; }, perfil, cambiarVista, vivos, mira, camera, deshacer, hist, AJ, get calidad() { return calidadAuto; }, entrarLibre, renderer, get fig() { return fig; }, info: () => ({ tri: renderer.info.render.triangles, llamadas: renderer.info.render.calls, nivel: M.nivelModelos() }) };   /* solo para pruebas */

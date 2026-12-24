@@ -26,6 +26,7 @@ import { crearConstructor, vitrina } from './avatar.js';
 import { cargar } from './modelos3d.js';
 import { armarEntorno } from './entorno.js';
 import { crearMovimiento } from './movimiento.js';
+import { crearCelebracion } from './celebrar.js';
 import { sonar, alternarMudo, estaMudo } from './sonido.js';
 
 const $ = id => document.getElementById(id);
@@ -465,6 +466,8 @@ function avisar(t, ms = 1500) { let a = $('ev-toast'); if (!a) { a = el('div'); 
 
 /* ══════════ Rondas: pregunta → lote → construir ══════════ */
 const capa = $('ipCapa'), card = $('ipCard');
+const celebra = crearCelebracion({ figura: () => './juego/podio/' + (JUEGO.sala.podio.figuras.includes(perfil.apariencia) ? perfil.apariencia : 'overol') + '.webp' });   /* solo visual */
+new Image().src = './juego/podio/' + (JUEGO.sala.podio.figuras.includes(perfil.apariencia) ? perfil.apariencia : 'overol') + '.webp';
 function abrir(...hijos) { if (document.pointerLockElement) document.exitPointerLock(); teclas.clear(); card.textContent = ''; card.append(...hijos); capa.hidden = false; actualizarHud(); }
 function cerrar() { capa.hidden = true; }
 function siguiente() {
@@ -482,12 +485,14 @@ function responder(p, i, botones) {
   respondidas.add(p.pos); st.fase = 'lote'; st.loteOk = r.ok; guardar();
   (r.ok ? sonar.acierto : sonar.fallo)();
   botones.forEach((b, k) => { b.disabled = true; if (k === r.correctaIdx) b.classList.add('ok'); else if (k === i) b.classList.add('bad'); });
+  r.ok ? celebra.acertar(botones[i], card) : celebra.fallar(botones[i], botones[r.correctaIdx]);
   card.append(el('p', 'ip-fb ' + (r.ok ? 'ok' : 'bad'), r.ok ? '¡Correcto! Elige tu lote de materiales.' : 'No era esa. La correcta es la ' + 'ABCD'[r.correctaIdx] + '.'));
   if (r.explicacion) card.append(el('p', 'ip-exp', r.explicacion.replace(/\*\*/g, '')));
   const fila = el('div', 'ev-row'), seguir = el('button', 'ev-btn azul', 'CONTINUAR ▸'); seguir.type = 'button';
   seguir.addEventListener('click', mostrarLote); fila.append(seguir); card.append(fila); seguir.focus();
 }
 function mostrarLote() {
+  celebra.limpiar();
   if (cerrada) return;
   st.fase = 'lote';
   const tomar = (lote, dejo) => {

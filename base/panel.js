@@ -11,6 +11,7 @@ import { calificarIntento } from './cierre.js';
 import { botonCerrarIntentos } from './cerrar-intentos.js';
 import { resumen as salidasDe, fmtFuera, leer as leerSalidas } from './salidas.js';
 import { iniciarIdukay } from './idukay-panel.js';
+import { cuidarSala } from './olvido.js';
 import { sha256, keyOk, sessionOk, setSessionKey } from './clave.js';
 
 const $ = id => document.getElementById(id);
@@ -454,3 +455,4 @@ $('nomFile').addEventListener('change', function () { const f = this.files && th
 $('btnNomCheck').addEventListener('click', checkNomina);
 $('btnNomSave').addEventListener('click', saveNomina);
 sessionOk().then(ok => { if (ok) start(); else $('pKey').focus(); });
+cuidarSala();   /* cierra la sala que quedó olvidada de otra clase */

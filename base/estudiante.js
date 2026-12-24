@@ -28,6 +28,7 @@ import { keyOk, sessionOk, sessionKey, setSessionKey } from './clave.js';
 import { textosRetro, descargarPDF } from './retro.js';
 import { vigilar } from './candado.js';
 import * as Salidas from './salidas.js';
+import { cuidarSala } from './olvido.js';
 
 const $ = id => document.getElementById(id);
 const esc = L.escapeHtml;
@@ -120,6 +121,7 @@ export function instalarAccesoDocente() {
 
 /* ══════════ Inicio: curso, nombre, intento y reglas ══════════ */
 export async function iniciarEvaluacion(opts = {}) {
+  if (JUEGO.sala) cuidarSala();
   hooks = opts;
   instalarAccesoDocente();
   const raiz = opts.raiz || document.body;

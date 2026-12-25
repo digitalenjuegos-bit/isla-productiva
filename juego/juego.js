@@ -17,6 +17,7 @@ import { podioEnJuego } from '../base/podio.js';
 import { dormirOculto } from '../base/pulso.js';
 import { entrarSala, salidaComun, avisoCerrada, vigilarCierre } from '../base/sala.js';
 import { avisoTiempo } from '../base/candado.js';
+import { avisoPlazo } from '../base/tareas.js';
 import { tableroSala, tarjetaSala, textoFin, textoCerrada } from '../base/sala-hud.js';
 import * as Store from '../base/store.js';
 import * as L from '../base/logic.js';
@@ -138,7 +139,7 @@ const sesion = await iniciarEvaluacion({
 });
 /* Sala en línea: si el docente abrió una, aquí se espera la salida. null = partida normal, como siempre */
 const perfil = await P.cargar(sesion.estudiante, sesion.prueba);   /* antes de la sala: su apariencia sale en el podio */
-const sala = await entrarSala({ sesion, personaje: perfil.apariencia });
+const sala = sesion.tarea ? null : await entrarSala({ sesion, personaje: perfil.apariencia });
 if (sala && sala.salida) await salidaComun(sala, x => (x === 'ya' ? sonar.lote : sonar.reloj)());
 $('portada').hidden = true; $('ipComoCapa').hidden = true; camera.clearViewOffset();
 document.body.classList.remove('en-portada');
@@ -489,7 +490,7 @@ function responder(p, i, botones) {
   (r.ok ? sonar.acierto : sonar.fallo)();
   botones.forEach((b, k) => { b.disabled = true; if (k === r.correctaIdx) b.classList.add('ok'); else if (k === i) b.classList.add('bad'); });
   r.ok ? celebra.acertar(botones[i], card) : celebra.fallar(botones[i], botones[r.correctaIdx]);
-  card.append(el('p', 'ip-fb ' + (r.ok ? 'ok' : 'bad'), r.ok ? '¡Correcto! Elige tu lote de materiales.' : 'No era esa. La correcta es la ' + 'ABCD'[r.correctaIdx] + '.'));
+  card.append(el('p', 'ip-fb ' + (r.ok ? 'ok' : 'bad'), r.ok ? '¡Correcto! Elige tu lote de materiales.' : (r.oculta ? 'No era esa. Verás la correcta cuando se cierre la tarea.' : 'No era esa. La correcta es la ' + 'ABCD'[r.correctaIdx] + '.')));
   if (r.explicacion) card.append(el('p', 'ip-exp', r.explicacion.replace(/\*\*/g, '')));
   const fila = el('div', 'ev-row'), seguir = el('button', 'ev-btn azul', 'CONTINUAR ▸'); seguir.type = 'button';
   seguir.addEventListener('click', mostrarLote); fila.append(seguir); card.append(fila); seguir.focus();
@@ -536,14 +537,14 @@ const tablero = sala ? tableroSala(sala, { alTerminar: s => { if (!terminado) av
 let sinLibre = false;
 function cerrarPartida(porHora) {
   if (tablero) tablero.quitar();
-  if (porHora) { sinLibre = true; $('final').querySelector('.ip-libre-btn')?.remove(); if (st.fase === 'libre') { salirLibre(); avisar('Terminó el tiempo de juego de la clase. Tu nota ya está registrada.', 6000); } }
+  if (porHora) { sinLibre = true; $('final').querySelector('.ip-libre-btn')?.remove(); if (st.fase === 'libre') { salirLibre(); avisar((sesion.tarea ? 'Terminó el plazo de la tarea.' : 'Terminó el tiempo de juego de la clase.') + ' Tu nota ya está registrada.', 6000); } }
   if (terminado || cerrada) return;
   $('ipAjCapa').hidden = true;
   if (respondidas.size >= sesion.preguntas.length) { finalizar(); return; }
   ritmo.interrumpir(); guardarPos(); guardar(); cerrada = true; cerrar(); teclas.clear(); mantener = null;
   if (document.pointerLockElement) document.exitPointerLock();
   renderer.setAnimationLoop(null);
-  if (porHora) avisoTiempo(respondidas.size, sesion.preguntas.length); else { avisoCerrada(textoCerrada(respondidas.size, sesion.preguntas.length)); sesion.esperarNota(); }
+  if (porHora && sesion.tarea) avisoPlazo(respondidas.size, sesion.preguntas.length); else if (porHora) avisoTiempo(respondidas.size, sesion.preguntas.length); else { avisoCerrada(textoCerrada(respondidas.size, sesion.preguntas.length)); sesion.esperarNota(); }
 }
 function iniciarSala() {
   sesion.alCerrarse(() => cerrarPartida(true));

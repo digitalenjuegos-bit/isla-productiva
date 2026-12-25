@@ -1,5 +1,6 @@
 /* ¿Qué evaluación se juega?
    · ?ada=<código>: ese banco (compartido) de Firebase.
+   · ?ada=tarea-xxxxxx: una tarea para la casa, con su plazo y su copia del banco (tareas.js).
    · #k=<datos>: banco comprimido dentro del enlace (respaldo sin servidor).
    · Sin nada: el tema en juego que el docente eligió en el panel de ESTE juego.
    Si no hay tema o algo falla, la evaluación queda bloqueada con un mensaje:
@@ -7,6 +8,7 @@
 import { JUEGO, LEVELS } from './config.js';
 import * as L from './logic.js';
 import * as Store from './store.js';
+import { esTarea } from './tareas.js';
 
 export const RESULT_PREFIX = 'ada-';
 const blocked = error => ({ blocked: true, error, custom: false, code: '', examId: '', title: JUEGO.titulo, subtitle: JUEGO.subtitulo, level: '', questions: [], settings: Object.assign({}, Store.DEFAULT_SETTINGS) });
@@ -53,6 +55,15 @@ async function fromCode(ada) {
   } catch (e) { console.warn('[evaluación]', e); return blocked('No se pudo cargar la evaluación (sin conexión con el servidor). Revisa tu internet y recarga la página.'); }
 }
 
+async function fromTarea(id) {
+  try {
+    const [t, questions] = await withTimeout(Promise.all([Store.getTarea(id), Store.getTareaBanco(id)]), 12000);
+    if (!t || !questions.length) return blocked('Esta tarea ya no está disponible. Pídele a tu docente el enlace correcto.');
+    const st = await loadSettings(RESULT_PREFIX + id);
+    return Object.assign(examFromPayload({ title: 'Tarea · ' + t.titulo, code: id, level: t.nivel, questions }, Object.assign({}, st, { questions: t.cuantas })), { tarea: t });
+  } catch (e) { console.warn('[tarea]', e); return blocked('No se pudo cargar la tarea (sin conexión con el servidor). Revisa tu internet y recarga la página.'); }
+}
+
 /* opts.sinTemaActivo: en el panel y el ranking, sin ?ada= no se busca el tema en juego */
 export async function resolveExam(opts = {}) {
   const params = new URLSearchParams(location.search);
@@ -62,6 +73,7 @@ export async function resolveExam(opts = {}) {
     try { const p = await decodePayload(hash); return examFromPayload(p, await loadSettings(RESULT_PREFIX + L.slugify(p.code || p.title))); }
     catch (e) { return blocked('El enlace de esta evaluación está incompleto o dañado. Pídele a tu docente que lo vuelva a compartir.'); }
   }
+  if (ada && JUEGO.tareas && esTarea(ada)) return fromTarea(ada);
   if (ada) return fromCode(ada);
   if (opts.sinTemaActivo) return blocked('');
   let act;

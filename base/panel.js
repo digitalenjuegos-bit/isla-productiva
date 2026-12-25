@@ -12,6 +12,8 @@ import { botonCerrarIntentos } from './cerrar-intentos.js';
 import { resumen as salidasDe, fmtFuera, leer as leerSalidas } from './salidas.js';
 import { iniciarIdukay } from './idukay-panel.js';
 import { cuidarSala } from './olvido.js';
+import { iniciarTareas } from './tareas-panel.js';
+import { fmtFecha } from './tareas.js';
 import { sha256, keyOk, sessionOk, setSessionKey } from './clave.js';
 
 const $ = id => document.getElementById(id);
@@ -20,7 +22,8 @@ const PARAMS = new URLSearchParams(location.search);
 let MET = JUEGO.metricas || [];   /* cambia con el ajuste «velocidad» de la ADA abierta */
 function usarAjustes(st) { const m = L.metricasDe(JUEGO.metricas, st), cambio = m.length !== MET.length; MET = m; if (cambio) renderRows(); }
 let banks = [], code = '', rows = [], activeCode = null, activeCourse = null;
-let ROSTER = {}, PERIOD = '';
+let ROSTER = {}, PERIOD = '', PERIOD_KEY = '';
+let pestTareas = null;   /* pestaña TAREAS, solo con JUEGO.tareas. En `banks`, una tarea es una evaluación más, con b.tarea */
 
 function toastT(m) { let t = $('ev-toast'); if (!t) { t = document.createElement('div'); t.id = 'ev-toast'; document.body.appendChild(t); } t.textContent = m; t.classList.add('show'); clearTimeout(toastT.h); toastT.h = setTimeout(() => t.classList.remove('show'), 2800); }
 /* Confirmación con doble clic (sin confirm(), que algunos navegadores bloquean) */
@@ -35,7 +38,7 @@ function copy(text, btn) {
 }
 const examId = () => code ? RESULT_PREFIX + code : '';
 const bank = c => banks.find(b => b.code === c);
-const label = b => (b.level ? b.level + ' · ' : '') + (b.title || b.code);
+const label = b => (b.level ? b.level + ' · ' : '') + (b.title || b.code) + (b.tarea ? ' · ' + b.tarea.cursos.join(', ') + ' · cierra ' + fmtFecha(b.tarea.fin) : '');
 const withDb = q => { if (PARAMS.get('db')) q.set('db', PARAMS.get('db')); return q; };
 
 /* ══════════ Clave ══════════ */
@@ -58,14 +61,16 @@ function renderExams() {
   const sel = $('pExam');
   if (!banks.length) { sel.innerHTML = '<option value="">(no hay bancos todavía: súbelos en NUEVA ADA)</option>'; code = ''; }
   else {
-    sel.innerHTML = banks.map(b => '<option value="' + esc(b.code) + '">' + (b.code === activeCode ? '⭐ ' : '') + esc(label(b)) + ' (' + b.total + ' preguntas)</option>').join('');
+    sel.innerHTML = banks.map(b => '<option value="' + esc(b.code) + '">' + (b.code === activeCode ? '⭐ ' : '') + esc(label(b)) + (b.tarea ? '' : ' (' + b.total + ' preguntas)') + '</option>').join('');
     if (!bank(code)) code = bank(activeCode) ? activeCode : banks[0].code;
     sel.value = code;
   }
   $('activeName').textContent = activeCode ? (bank(activeCode) ? label(bank(activeCode)) : activeCode + ' (no encontrado)') : 'ninguno (los estudiantes verán un aviso)';
-  $('btnSetActive').disabled = !code || code === activeCode;
+  const tar = !!(bank(code) || {}).tarea; $('btnSetActive').disabled = !code || code === activeCode || tar;
   $('btnSetActive').textContent = code && code === activeCode ? '⭐ ESTE ES EL TEMA EN JUEGO' : '⭐ PONER COMO TEMA EN JUEGO';
   ['btnCopyExamLink', 'btnTest', 'btnLive', 'btnEditBank', 'btnForget'].forEach(id => { $(id).disabled = !code; });
+  if (tar) $('btnEditBank').disabled = true;   /* la tarea tiene su propia copia del banco */
+  $('btnForget').textContent = tar ? 'BORRAR ESTA TAREA Y SUS NOTAS' : 'QUITAR DE ESTE JUEGO'; $('btnSala').hidden = !JUEGO.sala || tar;
 }
 function renderCourse() {
   const list = Object.keys(ROSTER).sort();
@@ -74,8 +79,8 @@ function renderCourse() {
   $('activeCourse').value = activeCourse || '';
 }
 async function refreshMeta() {
-  const [b, a, c] = await Promise.all([Store.listBanks().catch(() => []), Store.getActive().catch(() => null), Store.getActiveCourse().catch(() => null)]);
-  banks = b; activeCode = a; activeCourse = c;
+  const [b, a, c, ts] = await Promise.all([Store.listBanks().catch(() => []), Store.getActive().catch(() => null), Store.getActiveCourse().catch(() => null), JUEGO.tareas ? Store.listTareas().catch(() => []) : []]);
+  banks = b.concat(ts.map(t => ({ code: t.id, title: 'Tarea · ' + t.titulo, level: t.nivel, total: t.total, tarea: t }))); activeCode = a; activeCourse = c;
   renderExams(); renderCourse();
 }
 
@@ -90,7 +95,7 @@ async function loadSettings() {
   $('setSaved').textContent = '';
   if (!code) return;
   const b = bank(code), max = Math.min(JUEGO.maxPreguntas, (b && b.total) || JUEGO.maxPreguntas);
-  $('setQuestions').placeholder = 'todas (' + max + ')'; $('setQuestions').max = String(max);
+  $('setQuestions').placeholder = 'todas (' + max + ')'; $('setQuestions').max = String(max); $('setQuestions').disabled = !!(b && b.tarea);
   try {
     const st = await Store.getSettings(examId());
     usarAjustes(st);
@@ -102,7 +107,7 @@ async function loadSettings() {
 }
 async function saveSettings() {
   if (!code) return;
-  const st = { ranking: $('setRanking').value, open: $('setOpen').value === '1', questions: Number($('setQuestions').value) || null };
+  const st = { ranking: $('setRanking').value, open: $('setOpen').value === '1', questions: ((bank(code) || {}).tarea || {}).cuantas || Number($('setQuestions').value) || null };
   $('setExtra').querySelectorAll('[data-extra]').forEach(s => { st[s.dataset.extra] = s.value; });
   $('setSaved').textContent = 'Guardando…';
   try { await Store.saveSettings(examId(), st); usarAjustes(st); $('setSaved').textContent = '✔ Guardado'; } catch (e) { $('setSaved').textContent = 'No se pudo guardar (' + e.message + ').'; }
@@ -155,7 +160,7 @@ let aMedias = [], idukay = null;
 function listasCurso() {
   const b = bank(code) || {}, por = new Map(), medio = new Set(aMedias.map(a => a.id)), rowsP = rows.filter(r => !PERIOD || !(r.answers && r.answers.periodo) || r.answers.periodo === PERIOD);
   rowsP.forEach(r => { const k = Store.studentKey(r), p = por.get(k); if (!p || String(r.timestamp) > String(p.timestamp)) por.set(k, r); });
-  const con = [...new Set(rowsP.map(r => r.course || ''))].filter(Boolean), cs = Object.keys(ROSTER).filter(c => b.level ? c.indexOf(b.level) === 0 : con.includes(c)); con.forEach(c => { if (!cs.includes(c)) cs.push(c); });
+  const con = [...new Set(rowsP.map(r => r.course || ''))].filter(Boolean), cs = Object.keys(ROSTER).filter(c => b.tarea ? b.tarea.cursos.includes(c) : b.level ? c.indexOf(b.level) === 0 : con.includes(c)); con.forEach(c => { if (!cs.includes(c)) cs.push(c); });
   return cs.sort().map(course => {
     const vistos = new Set(), lista = (ROSTER[course] || []).map(full => { const p = L.splitFull(full), k = Store.studentKey({ course, student_lastname: p.lastname, student_name: p.name }), r = por.get(k); vistos.add(k);
       return { nombre: p.lastname + ', ' + p.name, nota: r ? I.notaFinal(r) : null, estado: medio.has(k) ? 'A medias' : 'Sin intento' }; });
@@ -231,7 +236,9 @@ function forgetExam() {
   arm($('btnForget'), async () => {
     try {
       if (code === activeCode) { await Store.saveActive(null); activeCode = null; }
+      const tar = (bank(code) || {}).tarea;
       await Store.deleteAllResults(examId()); await Store.deleteSettings(examId());
+      if (tar) { await Store.deleteTarea(tar.id); toastT('✔ Tarea borrada.'); code = ''; await refreshMeta(); loadSettings(); loadRows(); return; }
       toastT('✔ Notas y ajustes de esta ADA borrados en ' + JUEGO.titulo + '. El banco se conserva.');
       renderExams(); loadSettings(); loadRows();
     } catch (e) { toastT('No se pudo (' + e.message + ')'); }
@@ -247,7 +254,7 @@ async function exportXlsx() {
     const rowsP = rows.filter(r => !PERIOD || !(r.answers && r.answers.periodo) || r.answers.periodo === PERIOD);
     const byKey = new Map(); rowsP.forEach(r => { const k = Store.studentKey(r), p = byKey.get(k); if (!p || String(r.timestamp) > String(p.timestamp)) byKey.set(k, r); });
     const rowCourses = [...new Set(rowsP.map(r => r.course || ''))].filter(Boolean);
-    let courses = Object.keys(ROSTER).filter(c => b.level ? c.indexOf(b.level) === 0 : rowCourses.includes(c));
+    let courses = Object.keys(ROSTER).filter(c => b.tarea ? b.tarea.cursos.includes(c) : b.level ? c.indexOf(b.level) === 0 : rowCourses.includes(c));
     rowCourses.forEach(c => { if (!courses.includes(c)) courses.push(c); });
     if (f) courses = courses.filter(c => c === f);
     courses.sort();
@@ -355,7 +362,7 @@ async function refreshPeriods() {
     }));
   } catch (e) { $('nomNow').textContent = 'No se pudieron leer las nóminas (' + e.message + ').'; }
 }
-async function applyRoster() { const nom = await loadNomina(); ROSTER = nom.roster; PERIOD = nom.period; renderCourse(); }
+async function applyRoster() { const nom = await loadNomina(); ROSTER = nom.roster; PERIOD = nom.period; PERIOD_KEY = nom.periodKey; renderCourse(); }
 function checkNomina() {
   nomParsed = null; $('btnNomSave').disabled = true;
   const lbl = $('nomPeriod').value.trim(), course = nomCourse(), { students, skipped, dupes } = L.parseRosterText($('nomText').value), out = [];
@@ -387,6 +394,7 @@ function setTab(t) {
   document.querySelectorAll('.ev-tab').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
   document.querySelectorAll('[data-pane]').forEach(p => { p.hidden = p.dataset.pane !== t; });
   if (t === 'nominas') refreshPeriods();
+  if (t === 'tareas' && pestTareas) pestTareas.abrir();
 }
 /* ══════════ Estado del juego (activo / inactivo) ══════════ */
 let estado = null;
@@ -396,7 +404,7 @@ function pintarEstado() {
   $('estBar').classList.toggle('on', on); $('estBar').classList.toggle('off', !on);
   $('estTxt').textContent = on ? 'JUEGO ACTIVO' : 'JUEGO INACTIVO';
   $('estSub').textContent = on ? 'Se cierra solo a las ' + hora(estado.hasta) + ', también para quien esté jugando. Si necesitas más tiempo, reinicia los 45 minutos.'
-    : (estado.activo && estado.hasta ? 'Se cerró solo (' + hora(estado.hasta) + '). ' : '') + 'Nadie puede empezar ni retomar una partida, aunque tenga el enlace. A quien estaba jugando se le detiene la partida y su avance queda guardado.';
+    : (estado.activo && estado.hasta ? 'Se cerró solo (' + hora(estado.hasta) + '). ' : '') + 'Nadie puede empezar ni retomar una partida, aunque tenga el enlace. A quien estaba jugando se le detiene la partida y su avance queda guardado.' + (JUEGO.tareas ? ' Esto no afecta a las tareas: ellas siguen su propio plazo.' : '');
   $('estOn').textContent = on ? 'REINICIAR LOS 45 MIN' : 'ACTIVAR 45 MIN';
 }
 async function cargarEstado() { try { estado = await Store.getEstado(); pintarEstado(); } catch (e) { $('estTxt').textContent = 'No se pudo leer el estado del juego'; } }
@@ -418,6 +426,8 @@ async function start() {
 $('pGame').textContent = JUEGO.titulo;
 document.title = 'Panel docente · ' + JUEGO.titulo;
 buildExtra();
+if (JUEGO.tareas) pestTareas = iniciarTareas({ bancos: () => banks.filter(b => !b.tarea), tareas: () => banks.filter(b => b.tarea).map(b => b.tarea), nomina: () => ({ roster: ROSTER, periodo: PERIOD, clave: PERIOD_KEY }), refrescar: refreshMeta, arm, copy, avisar: toastT,
+  ver: id => { code = id; $('pFilter').value = ''; renderExams(); loadSettings(); loadRows(); setTab('notas'); $('faltanBox').open = $('cursoBox').open = true; } });
 $('pLogin').addEventListener('submit', login);
 $('btnLogout').addEventListener('click', () => { setSessionKey(null); location.reload(); });
 $('btnChangeKey').addEventListener('click', changeKey);

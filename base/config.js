@@ -16,6 +16,7 @@ export const JUEGO = {
   maxPreguntas: 20,
   palabraJugador: 'constructor',
   palabraJugadores: 'constructores',
+  tareas: true,   /* tareas para la casa, con fecha de inicio y de fin (base/tareas.js) */
   sala: { unidad: ' pts', regla: 'Va primero quien tiene la isla de mayor valor.',
     reloj: 'visible', adelanto: 6000, podio: { dir: 'juego/podio/', figuras: ['overol', 'casco', 'chaleco', 'arquitecto', 'dorado'] } },             /* sala en línea: puntos = valor de la isla */
 

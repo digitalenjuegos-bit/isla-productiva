@@ -16,7 +16,7 @@ const G = 'juegos/' + fbKey(JUEGO.id) + '/';
 /* Una red «colgada» no da error: sin este límite la petición no terminaría nunca */
 const LIMITE = () => (AbortSignal.timeout ? AbortSignal.timeout(20000) : undefined);
 async function fb(path, method = 'GET', body, extra) {
-  const url = FIREBASE_DB_URL.replace(/\/+$/, '') + '/' + FIREBASE_ROOT + '/' + path + '.json' + (extra && extra.mudo ? '?print=silent' : '');
+  const url = FIREBASE_DB_URL.replace(/\/+$/, '') + '/' + FIREBASE_ROOT + '/' + path + '.json' + (extra && extra.mudo ? '?print=silent' : extra && extra.claves ? '?shallow=true' : '');
   const r = await fetch(url, Object.assign({ method, cache: 'no-store', headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined, body: body !== undefined ? JSON.stringify(body) : undefined, signal: LIMITE() }, extra || {}));
   if (!r.ok) { let m = 'HTTP ' + r.status; try { const j = await r.json(); if (j && j.error) m += ' · ' + j.error; } catch (e) {} throw new Error(m); }
   return r.status === 204 ? null : r.json();
@@ -128,6 +128,21 @@ export async function getActive() { return str(await fbRetry(G + 'activa')); }
 export const saveActive = code => code ? fb(G + 'activa', 'PUT', code) : fb(G + 'activa', 'DELETE');
 export async function getActiveCourse() { return str(await fbRetry(G + 'curso_activo')); }
 export const saveActiveCourse = c => c ? fb(G + 'curso_activo', 'PUT', c) : fb(G + 'curso_activo', 'DELETE');
+
+/* ══════════ Tareas para la casa (de este juego): ver tareas.js ══════════ */
+const conId = (id, t) => t && t.fin ? Object.assign({}, t, { id, cursos: Object.values(t.cursos || {}), plazos: t.plazos || {} }) : null;
+export async function getTarea(id) { const [t] = await Promise.all([fbRetry(G + 'tareas/' + fbKey(id)), ajustarHora()]); return conId(id, t); }
+export async function listTareas() { const [o] = await Promise.all([fbRetry(G + 'tareas'), ajustarHora()]); return Object.entries(o || {}).map(([k, t]) => conId(k, t)).filter(Boolean).sort((a, b) => b.inicio - a.inicio); }
+export const getTareaBanco = async id => Object.values((await fbRetry(G + 'tareas_banco/' + fbKey(id))) || {});
+export async function crearTarea(id, t, preguntas) {
+  await fb(G + 'tareas_banco/' + fbKey(id), 'PUT', preguntas);
+  if ((await getTareaBanco(id)).length !== preguntas.length) throw new Error('la verificación de las preguntas no coincidió');
+  await fb(G + 'tareas/' + fbKey(id), 'PUT', t);
+}
+export const saveTareaCampo = (id, campo, v) => v == null ? fb(G + 'tareas/' + fbKey(id) + '/' + campo, 'DELETE') : fb(G + 'tareas/' + fbKey(id) + '/' + campo, 'PUT', v);
+export async function deleteTarea(id) { await fb(G + 'tareas/' + fbKey(id), 'DELETE'); await fb(G + 'tareas_banco/' + fbKey(id), 'DELETE'); }
+/* Solo quiénes, sin bajar las respuestas */
+export async function quienes(rama, examId) { return Object.keys((await fb(G + rama + '/' + fbKey(examId), 'GET', undefined, { claves: true })) || {}); }
 
 /* ══════════ Nóminas por periodo (compartidas) ══════════ */
 export async function getActivePeriod() { return str(await fbRetry('nominas_activo')); }

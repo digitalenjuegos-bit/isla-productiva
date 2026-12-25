@@ -160,3 +160,20 @@ body.libre .ip-proy { opacity: .75; }
 .ip-mat b { top: 24px; right: 4px; }
 .ip-lote-dib { display: flex; justify-content: center; margin-bottom: 6px; } .ip-lote-dib img { width: 52px; height: 52px; margin: 0 -5px; }
 @media (max-width: 520px) { .ip-mat i { width: 32px; height: 32px; } .ip-mat b { top: 3px; } }
+
+/* ── Tarjetas con marco de madera ── */
+.ip-card { border: 11px solid transparent; padding: 16px 18px; color: #3a2a18;
+  background: linear-gradient(#fffcf4, #fff4dc) padding-box, repeating-linear-gradient(92deg, #a8703c 0 9px, #b57c45 9px 17px, #9b6533 17px 21px, #b07640 21px 34px) border-box;
+  box-shadow: 0 0 0 3px #6b4220, 0 14px 40px rgba(10, 30, 60, .4); }
+.ip-card h2 { display: table; margin: 0 0 12px; padding: 5px 14px; border-radius: 8px; color: #fff6e0; background: #7a4a22; box-shadow: 0 3px 0 #54310f; }
+.ip-lote { background: #fffdf6; border-color: #dcc196; }
+.ip-op { display: flex; align-items: center; gap: 11px; border-color: #dcc196; color: #33241a; padding: 9px 12px; }
+.ip-op:disabled { color: #33241a; cursor: default; }
+.ip-letra { flex: none; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 9px; background: #8a5426; color: #fff; font-weight: 900; font-size: 15px; }
+.ip-op:hover:not(:disabled) { border-color: #8a5426; background: #fff3d6; }
+.ip-op.ok { border-color: #2c9a5e; background: #e3f6ea; font-weight: 800; } .ip-op.ok .ip-letra { background: #1f7a3d; }
+.ip-op.bad { border-color: #d8412f; background: #fde8e8; } .ip-op.bad .ip-letra { background: #b3261e; }
+
+/* ── Portada: el menú a un lado para que se vea la isla (juego.js corre la cámara) ── */
+@media (min-width: 900px) { .ip-portada { align-items: flex-start; padding-left: 6vw; } .ip-portada > * { align-self: flex-start; }
+  .ip-logo, .ip-lema, .ip-portada-row, .ip-pie, .ip-portada #inicio { width: min(460px, 42vw); box-sizing: border-box; } .ip-portada .ev-start { width: 100%; } .ip-lema { text-align: center; } .ip-portada-row { justify-content: center; } .ip-logo-b { font-size: clamp(40px, 5.6vw, 74px); } }

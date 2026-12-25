@@ -121,6 +121,7 @@ renderer.setAnimationLoop(now => {
   const a = now / 14000;
   camera.position.set(C + Math.cos(a) * 40, 24, C + Math.sin(a) * 40);
   camera.lookAt(C, M.SUELO - 1, C);
+  const w = innerWidth, h = innerHeight; if (w >= 900) camera.setViewOffset(w, h, -w * 0.2, 0, w, h); else camera.setViewOffset(w, h, 0, -h * 0.24, w, h);   /* la isla queda en el hueco que deja el menú */
   entorno.mover(now, true); ambiente.mover(1 / 60, 0, 1, CENTRO_ISLA);
   renderer.render(scene, camera);
 });
@@ -139,7 +140,7 @@ const sesion = await iniciarEvaluacion({
 const perfil = await P.cargar(sesion.estudiante, sesion.prueba);   /* antes de la sala: su apariencia sale en el podio */
 const sala = await entrarSala({ sesion, personaje: perfil.apariencia });
 if (sala && sala.salida) await salidaComun(sala, x => (x === 'ya' ? sonar.lote : sonar.reloj)());
-$('portada').hidden = true; $('ipComoCapa').hidden = true;
+$('portada').hidden = true; $('ipComoCapa').hidden = true; camera.clearViewOffset();
 document.body.classList.remove('en-portada');
 enJuego = true; aplicarCalidad();
 camera.rotation.order = 'YXZ';
@@ -478,7 +479,7 @@ function siguiente() {
   if (!p) return finalizar();
   st.fase = 'pregunta'; st.qPos = p.pos; guardarPos(); guardar();
   const ops = el('div', 'ip-ops');
-  const botones = p.options.map((o, i) => { const b = el('button', 'ip-op', 'ABCD'[i] + '.  ' + o); b.type = 'button'; b.addEventListener('click', () => responder(p, i, botones)); ops.append(b); return b; });
+  const botones = p.options.map((o, i) => { const b = el('button', 'ip-op'); b.append(el('b', 'ip-letra', 'ABCD'[i]), el('span', null, ' ' + o)); b.type = 'button'; b.addEventListener('click', () => responder(p, i, botones)); ops.append(b); return b; });
   abrir(ritmo.reloj(p.pos), el('h2', null, 'PREGUNTA ' + (respondidas.size + 1) + ' DE ' + sesion.preguntas.length), el('p', 'ip-q', p.q), ops);
 }
 function responder(p, i, botones) {

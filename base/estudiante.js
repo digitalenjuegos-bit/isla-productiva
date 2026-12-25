@@ -252,7 +252,7 @@ export async function iniciarEvaluacion(opts = {}) {
       if (res.blocked) {
         const r = res.record, f = r.timestamp ? new Date(r.timestamp).toLocaleString('es-EC') : '';
         msg('Ya completaste esta evaluación' + (f ? ' (registrada el ' + f + ')' : '') + '. Tu nota ' + (r.intento2 ? 'final ' : '') + 'es <b>' + I.fmtNota(I.notaFinal(r)) + '</b> sobre 10' +
-          (r.intento2 ? ' (primer intento ' + I.fmtNota(I.nota1(r)) + ', carrera extra ' + I.fmtNota(I.nota2(r)) + ').' : ', con ' + (r.score ?? '?') + ' de ' + (r.total || EXAM.cuantas) + ' aciertos.') +
+          (r.intento2 ? ' (primer intento ' + I.fmtNota(I.nota1(r)) + ', carrera extra ' + I.fmtNota(I.nota2(r)) + ').' : ', con ' + (r.score ?? '?') + ' de ' + (r.total || EXAM.cuantas) + ' aciertos.') + (I.conDescuento(r) ? ' Incluye 1 punto menos por cambiar de pestaña.' : '') +
           (res.enCola || res.sinRed ? ' No hay conexión con el servidor: revisa tu internet.' : '') +
           (!TAREA ? '' : (T.respuestasVisibles(TAREA) ? '' : ' Las respuestas correctas se verán desde el ' + esc(T.fmtFecha(T.cierreFinal(TAREA))) + ', con este mismo enlace.') + (r.answers ? '<div class="ev-row"><button class="ev-btn verde" id="ev-pdfTarea" type="button">DESCARGAR MI PDF</button>' + (T.respuestasVisibles(TAREA) ? '<button class="ev-btn azul" id="ev-revTarea" type="button">VER LAS RESPUESTAS</button>' : '') + '</div>' : '')));
         if ($('ev-pdfTarea')) $('ev-pdfTarea').addEventListener('click', async ev => { const b = ev.currentTarget, x = b.textContent; b.disabled = true; b.textContent = 'PREPARANDO…'; try { await T.pdfDeNota(r, TAREA, EXAM.questions, !T.respuestasVisibles(TAREA)); b.textContent = '✔ PDF DESCARGADO'; } catch (e) { b.textContent = 'NO SE PUDO, INTÉNTALO OTRA VEZ'; } setTimeout(() => { b.disabled = false; b.textContent = x; }, 3000); });
@@ -269,7 +269,7 @@ export async function iniciarEvaluacion(opts = {}) {
     return new Promise(ok => {
       const ov = document.createElement('div'); ov.className = 'ev-overlay';
       ov.innerHTML = '<div class="ev-card"><h2>' + (segundo ? 'CARRERA EXTRA' : 'ANTES DE EMPEZAR') + '</h2>' +
-        (hechas ? '<p class="ev-resume"><b>Continúas donde ibas:</b> ' + hechas + ' de ' + EXAM.cuantas + ' preguntas respondidas.</p>' : '') + '<ul class="ev-rules">' +
+        (hechas ? '<p class="ev-resume"><b>Continúas donde ibas:</b> ' + hechas + ' de ' + EXAM.cuantas + ' preguntas respondidas.</p>' : '') + (TAREA ? T.REGLA_PESTANA : '') + '<ul class="ev-rules">' +
         '<li>Responderás <b>' + EXAM.cuantas + '</b> preguntas. Tu nota es sobre 10: cada acierto vale ' + String(Math.round(1000 / EXAM.cuantas) / 100).replace('.', ',') + ' puntos.</li>' +
         (segundo ? '<li>Tu docente te habilitó esta oportunidad, con otras preguntas del mismo tema. En la primera sacaste <b>' + I.fmtNota(I.nota1(res.base)) + '</b>. Si ahora sacas más, tu nota final será el <b>promedio</b> de los dos; si no, se queda la primera. Nunca baja.</li>'
           : '<li>Tienes <b>un solo intento</b>.</li>') +
@@ -277,7 +277,7 @@ export async function iniciarEvaluacion(opts = {}) {
         '<li>Si se cierra la página, vuelve a entrar con tu nombre y continúas donde ibas, también desde otro equipo. Empezar de nuevo no es posible.</li>' +
         '<li>' + (segundo ? 'El ranking cuenta solo la primera.</li><li>' : '') + 'En el ranking gana quien acierta más; entre empates, ' + L.metricasDe(JUEGO.metricas, EXAM.settings).map(m => esc(m.etiqueta.toLowerCase())).join(' y luego ') + '. Tu nota no se muestra a tus compañeros.</li>' +
         (JUEGO.metricas.some(m => m.clave === 'respuesta') ? '<li>Tu nota depende solo de tus aciertos: demorarte en responder <b>no te quita puntos</b>.' + (L.velocidadCuenta(EXAM.settings) ? ' Tu rapidez al acertar solo cuenta para el ranking.' : '') + '</li>' : '') +
-        '<li>No cambies de pestaña ni de ventana mientras juegas: tu docente ve cuántas veces saliste de la página y por cuánto tiempo. No cambia tu nota.</li>' +
+        (TAREA ? '' : '<li>No cambies de pestaña ni de ventana mientras juegas: tu docente ve cuántas veces saliste de la página y por cuánto tiempo. No cambia tu nota.</li>') +
         (opts.reglasExtra ? '<li>' + opts.reglasExtra + '</li>' : '') + '</ul>' +
         '<label class="ev-check"><input type="checkbox" id="ev-ok"> Entendí las reglas</label>' +
         '<div class="ev-row"><button class="ev-btn gris" id="ev-no">VOLVER</button><button class="ev-btn verde" id="ev-yes" disabled>¡A JUGAR!</button></div></div>';
@@ -299,9 +299,10 @@ export async function iniciarEvaluacion(opts = {}) {
     rec.salidas = res.rec ? Salidas.volver(Salidas.leer(rec.salidas), Date.now(), true) : Salidas.vacias();   /* si quedó una abierta, había cerrado la página */
     let detenida = false, terminando = false, done = null;
     /* Antes que sincronizar(): al cerrar la página, la salida se anota y después sale el avance. La pregunta abierta la sabe velocidad.js (estado.abre) */
-    if (!TEST) Salidas.vigilar({ activa: () => !done && !terminando && !detenida && !document.querySelector('.sala-espera'),
+    if (!TEST || TAREA) Salidas.vigilar({ activa: () => !done && !terminando && !detenida && !document.querySelector('.sala-espera'),
       pregunta: () => { const a = rec.estado && rec.estado.abre; return a && !rec.answered.some(x => x.pos === a.pos) ? rec.answered.length + 1 : 0; },
-      tomar: () => rec.salidas, poner: s => { rec.salidas = s; }, avisar: () => save(true) });
+      tomar: () => rec.salidas, poner: s => { rec.salidas = s; }, avisar: () => save(true),
+      alCambiar: TAREA ? v => T.avisoPestana(v, { parar: hooks.alAbrirDocente, seguir: hooks.alCerrarDocente }) : null });
     const local = () => setLocal(full, Object.assign({}, rec, { completed: false }));
     const sync = TEST ? null : I.sincronizar({ Store, examId: EXAM.examId, key,
       paquete: () => I.empaquetar(rec, { lsKey: EXAM.lsKey, nombre: p.name, apellido: p.lastname, curso: course, total: EXAM.cuantas }),
@@ -352,13 +353,14 @@ export async function iniciarEvaluacion(opts = {}) {
       async terminar({ metricas } = {}) {
         if (done) return done;
         terminando = true; if (sync) await sync.cerrar();
+        const fuera = Salidas.volver(rec.salidas, Date.now(), false), menos = I.descuentoDe(EXAM.examId, fuera);
         const row = L.buildResultRow({ studentName: p.name, studentLastname: p.lastname, course, examId: EXAM.examId, answered: rec.answered, total: EXAM.cuantas, metricas,
-          extra: { game: JUEGO.id, salidas: TEST ? undefined : Salidas.volver(rec.salidas, Date.now(), false), periodo: nom.period || '', exam_title: EXAM.title, exam_code: EXAM.code } });
+          extra: { game: JUEGO.id, salidas: TEST ? undefined : fuera, descuento: menos || undefined, periodo: nom.period || '', exam_title: EXAM.title, exam_code: EXAM.code } });
         let fila = intento === 2 ? I.combinar(base, row) : row;
         /* nota = la de ESTE intento; notaFinal = la que cuenta */
-        const out = { nota: row.grade, correctas: row.score, total: row.total, fila, respondidas: rec.answered.slice(), intento,
+        const out = { nota: I.nota1(row), bruta: row.grade, descuento: menos, correctas: row.score, total: row.total, fila, respondidas: rec.answered.slice(), intento,
           nota1: I.nota1(fila), notaFinal: I.notaFinal(fila), ocultar: !!TAREA, verDesde: TAREA ? 'desde el ' + T.fmtFecha(T.cierreFinal(TAREA)) + ', entrando con el mismo enlace.' : '' };
-        const finish = () => setLocal(full, { completed: true, grade: fila.grade, score: fila.score, total: fila.total, timestamp: fila.timestamp, intento2: intento === 2 ? { grade: row.grade, score: row.score, total: row.total } : null });
+        const finish = () => setLocal(full, { completed: true, grade: fila.grade, descuento: I.restado(fila), score: fila.score, total: fila.total, timestamp: fila.timestamp, intento2: intento === 2 ? { grade: row.grade, descuento: menos, score: row.score, total: row.total } : null });
         if (TEST) { out.guardado = 'prueba'; out.mensaje = 'Modo prueba del docente: esta nota no se guarda y ningún estudiante pierde su intento.'; }
         else {
           try { const nueva = await Promise.race([enviarNota(fila), new Promise((_, no) => setTimeout(() => no(new Error('tiempo de espera agotado')), 10000))]); finish(); out.guardado = 'ok'; out.mensaje = nueva ? '✔ Resultado guardado correctamente. ¡Buen trabajo!' : 'Este intento ya estaba registrado desde otro equipo: se conserva el que se guardó primero.'; }
@@ -384,6 +386,7 @@ export async function iniciarEvaluacion(opts = {}) {
           '<div class="evf-datos">' + datos.map(([v, l]) => '<div class="evf-dato"><span class="evf-v">' + esc(String(v)) + '</span><span class="evf-l">' + esc(String(l).toUpperCase()) + '</span></div>').join('') + '</div></div>' +
           '<p class="ev-save evf-save ' + esc(r.guardado) + '">' + esc(r.mensaje) + '</p>' +
           (dos ? '<p class="evf-intentos">Primera nota: <b>' + I.fmtNota(r.nota1) + '</b> · Carrera extra: <b>' + I.fmtNota(r.nota) + '</b>. ' + (r.nota > r.nota1 ? 'Mejoraste: tu nota final es el promedio de los dos.' : 'Se conserva tu primera nota.') + '</p>' : '') +
+          (r.descuento ? '<p class="evf-intentos evf-menos">Por tus aciertos: <b>' + I.fmtNota(r.bruta) + '</b>. Se te restó <b>1 punto</b> por cambiar de pestaña dos veces.</p>' : '') +
           '<p class="evf-frase">' + esc(t.frase) + '</p>' +
           '<div class="evf-retro"><div class="evf-bien"><h3>Lo que hiciste bien</h3><ul>' + t.hiciste.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul></div>' +
           '<div class="evf-mejorar"><h3>Lo que debes mejorar</h3><ul>' + t.mejorar.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul></div></div>' +

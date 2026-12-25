@@ -17,6 +17,7 @@ export async function calificarIntento({ examId, avance: a, titulo = '', periodo
   if (sobre === 'respondidas' && !total) throw new Error('no respondió ninguna pregunta');
   const extra = { game: JUEGO.id, periodo, exam_title: titulo || code, exam_code: code, incompleto: answered.length < ada, respondidas: answered.length, preguntas_ada: ada, nota_sobre: sobre, calificado_por_docente: new Date().toISOString() };
   if (rec.salidas) extra.salidas = volver(rec.salidas, Date.now(), true);
+  extra.descuento = I.descuentoDe(examId, extra.salidas) || undefined;
   let final = L.buildResultRow({ studentName: a.student_name, studentLastname: a.student_lastname, course: a.course, examId, answered, total, extra });
   if ((a.intento || 1) === 2) {
     const base = (await Store.listResults(examId)).filter(L.isCompletedRow).find(r => Store.studentKey(r) === a.id);

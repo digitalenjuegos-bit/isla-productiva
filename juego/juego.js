@@ -64,7 +64,7 @@ const textoLote = l => Object.entries(l).map(([m, n]) => n + ' de ' + MATS[m].no
 const hex = c => '#' + c.toString(16).padStart(6, '0');
 
 /* ══════════ Escena (se arma antes, para la portada) ══════════ */
-let pausado = false, mirando = false;   /* mirando: el podio está a la vista */
+let estabaEnPausa = false, pausado = false, mirando = false;   /* mirando: el podio está a la vista */
 const TACTIL = matchMedia('(pointer: coarse)').matches;
 const canvas = $('escena');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: !TACTIL });
@@ -134,8 +134,8 @@ $('ipComoCapa').addEventListener('click', e => { if (e.target === $('ipComoCapa'
 const sesion = await iniciarEvaluacion({
   raiz: $('inicio'),
   reglasExtra: 'Cada respuesta correcta te deja elegir <b>uno</b> de dos lotes (el otro es tu costo de oportunidad). Luego caminas por la isla: rompe troncos y rocas para conseguir madera y piedra, y construye. Ladrillo y vidrio solo llegan en los lotes.',
-  alAbrirDocente: () => { pausado = true; if (document.pointerLockElement) document.exitPointerLock(); },
-  alCerrarDocente: () => { pausado = false; }
+  alAbrirDocente: () => { estabaEnPausa = pausado; pausado = true; if (document.pointerLockElement) document.exitPointerLock(); },
+  alCerrarDocente: () => { pausado = estabaEnPausa; }
 });
 /* Sala en línea: si el docente abrió una, aquí se espera la salida. null = partida normal, como siempre */
 const perfil = await P.cargar(sesion.estudiante, sesion.prueba);   /* antes de la sala: su apariencia sale en el podio */

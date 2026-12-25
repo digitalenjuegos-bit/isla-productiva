@@ -137,14 +137,14 @@ async function loadEnCurso() {
     '<table><thead><tr><th>Apellidos</th><th>Nombres</th><th>Curso</th><th>Intento</th><th>Respondidas</th><th>Salidas</th><th>Última vez</th><th></th></tr></thead><tbody>' + list.map(a =>
       '<tr><td>' + esc(a.student_lastname) + '</td><td>' + esc(a.student_name) + '</td><td>' + esc(a.course) + '</td><td>' + (a.intento || 1) + '</td><td>' + (a.respondidas || 0) + ' / ' + (a.total || 0) + '</td><td class="sal">' + celdaSalidas((I.desempaquetar(a) || {}).salidas) + '</td><td>' +
       (a.actualizado ? new Date(a.actualizado).toLocaleString('es-EC') : '') + '</td><td><button class="ev-btn amarillo xs" data-calif="' + esc(a.id) + '">CALIFICAR COMO ESTÁ</button> ' + (a.respondidas ? '<button class="ev-btn amarillo xs" data-calif="' + esc(a.id) + '" data-sobre="respondidas">SOBRE LO RESPONDIDO</button> ' : '') + '<button class="ev-btn rojo xs" data-rei="' + esc(a.id) + '">REINICIAR INTENTO</button></td></tr>').join('') + '</tbody></table>';
-  botonCerrarIntentos({ caja: box, lista: list, curso: $('pFilter').value, clases: { abrir: 'ev-btn rojo', ok: 'ev-btn rojo', no: 'ev-btn gris' }, esc, nota: L.computeGrade, releer: () => Store.listAvances(ex),
+  botonCerrarIntentos({ caja: box, lista: list, curso: $('pFilter').value, examId: ex, clases: { abrir: 'ev-btn rojo', ok: 'ev-btn rojo', no: 'ev-btn gris' }, esc, nota: L.computeGrade, releer: () => Store.listAvances(ex),
     calificar: (a, sobre) => calificarIntento({ examId: ex, avance: a, titulo: (bank(code) || {}).title || '', periodo: PERIOD, sobre }), borrar: a => Store.reiniciarIntento(ex, a.id), alTerminar: t => { avisoCierre = t; loadRows(); } });
   if (avisoCierre) { const p = document.createElement('p'); p.id = 'ciHecho'; p.className = 'ev-help'; p.setAttribute('role', 'status'); p.textContent = avisoCierre; box.prepend(p); avisoCierre = ''; }
   box.querySelectorAll('[data-rei]').forEach(b => b.addEventListener('click', () => arm(b, () => Store.reiniciarIntento(ex, b.dataset.rei)
     .then(() => toastT('✔ Intento reiniciado: el estudiante debe recargar la página.'), e => toastT('No se pudo (' + e.message + ')')).then(loadEnCurso))));
   box.querySelectorAll('[data-calif]').forEach(b => b.addEventListener('click', () => arm(b, async () => {
     const a = list.find(x => x.id === b.dataset.calif); if (!a) return;
-    try { const f = await calificarIntento({ examId: ex, avance: a, titulo: (bank(code) || {}).title || '', periodo: PERIOD, sobre: b.dataset.sobre || 'total' }); toastT('✔ Nota registrada: ' + I.fmtNota(f.intento2 ? I.nota2(f) : f.grade) + ' (' + (a.respondidas || 0) + ' de ' + (a.total || 0) + ' respondidas).'); }
+    try { const f = await calificarIntento({ examId: ex, avance: a, titulo: (bank(code) || {}).title || '', periodo: PERIOD, sobre: b.dataset.sobre || 'total' }); toastT('✔ Nota registrada: ' + I.fmtNota(f.intento2 ? I.nota2(f) : I.nota1(f)) + ' (' + (a.respondidas || 0) + ' de ' + (a.total || 0) + ' respondidas).'); }
     catch (e) { toastT('No se pudo calificar (' + e.message + ')'); }
     loadRows();
   })));
@@ -202,7 +202,7 @@ function renderRows() {
   $('pTable').innerHTML = '<table><thead><tr><th>Apellidos</th><th>Nombres</th><th>Curso</th><th>Nota final /10</th><th>Primera nota</th><th>Carrera extra</th><th>Correctas</th><th>Lugar</th>' +
     MET.map(m => '<th>' + esc(m.etiqueta) + '</th>').join('') + '<th title="Veces que salió de la página mientras jugaba y tiempo fuera">Salidas</th><th>Fecha</th><th></th></tr></thead><tbody>' +
     list.map(r => { const g = I.notaFinal(r), s2 = r.intento2; return '<tr><td>' + esc(r.student_lastname) + '</td><td>' + esc(r.student_name) + '</td><td>' + esc(r.course) + '</td>' +
-      '<td><b class="ev-pill ' + (g >= 7 ? 'ok' : g >= 5 ? 'mid' : 'low') + '">' + I.fmtNota(g) + '</b></td><td>' + I.fmtNota(I.nota1(r)) + '</td><td>' + (s2 ? I.fmtNota(I.nota2(r)) : I.puedeRepetir(r, extras[Store.studentKey(r)]) ? '<span class="ev-good">✔ Habilitada</span> <button class="ev-btn gris xs" data-extra-no="' + esc(String(r.id)) + '">QUITAR</button>' : '<button class="ev-btn azul xs" data-extra-si="' + esc(String(r.id)) + '" title="Este estudiante podrá jugar una vez más, con otras preguntas del mismo tema">HABILITAR</button>') + '</td><td>' + (r.score || 0) + ' / ' + (r.total || 0) + (s2 ? ' · ' + (s2.score || 0) + ' / ' + (s2.total || 0) : '') + (r.answers.incompleto ? '<br><small title="Calificada por el docente con lo respondido">incompleta · ' + (r.answers.respondidas || 0) + ' de ' + (r.answers.preguntas_ada || 0) + '</small>' : '') + '</td><td>' + (place.get(r) || '—') + '</td>' +
+      '<td><b class="ev-pill ' + (g >= 7 ? 'ok' : g >= 5 ? 'mid' : 'low') + '">' + I.fmtNota(g) + '</b>' + (I.conDescuento(r) ? '<small class="tar-menos">−1 por cambiar de pestaña</small>' : '') + '</td><td>' + I.fmtNota(I.nota1(r)) + '</td><td>' + (s2 ? I.fmtNota(I.nota2(r)) : I.puedeRepetir(r, extras[Store.studentKey(r)]) ? '<span class="ev-good">✔ Habilitada</span> <button class="ev-btn gris xs" data-extra-no="' + esc(String(r.id)) + '">QUITAR</button>' : '<button class="ev-btn azul xs" data-extra-si="' + esc(String(r.id)) + '" title="Este estudiante podrá jugar una vez más, con otras preguntas del mismo tema">HABILITAR</button>') + '</td><td>' + (r.score || 0) + ' / ' + (r.total || 0) + (s2 ? ' · ' + (s2.score || 0) + ' / ' + (s2.total || 0) : '') + (r.answers.incompleto ? '<br><small title="Calificada por el docente con lo respondido">incompleta · ' + (r.answers.respondidas || 0) + ' de ' + (r.answers.preguntas_ada || 0) + '</small>' : '') + '</td><td>' + (place.get(r) || '—') + '</td>' +
       MET.map(m => '<td>' + L.fmtMetric(L.metricOf(r, m.clave), m) + '</td>').join('') +
       '<td class="sal">' + celdaSalidas(r.answers.salidas) + (s2 ? '<small>Extra:</small>' + celdaSalidas(s2.answers && s2.answers.salidas) : '') + '</td><td>' + (r.timestamp ? new Date(r.timestamp).toLocaleString('es-EC') : '') + '</td><td><button class="ev-del" data-del="' + esc(r.id) + '" title="Borrar esta nota (doble clic) y devolver los intentos">🗑</button></td></tr>'; }).join('') + '</tbody></table>';
   /* Carrera extra: solo para quien el docente elija */
@@ -259,7 +259,7 @@ async function exportXlsx() {
     if (f) courses = courses.filter(c => c === f);
     courses.sort();
     const place = new Map(L.rankRows([...byKey.values()], MET).map(x => [x.row, x.pos]));
-    const HEAD = ['Apellidos', 'Nombres', 'Nota /10', 'Correctas', 'Preguntas', 'Estado', 'Fecha', 'Lugar ranking'].concat(MET.map(m => m.etiqueta), ['Intento 1', 'Intento 2', 'Correctas 2', 'Salidas', 'Tiempo fuera', 'Salidas con pregunta abierta']), P1 = HEAD.length - 5;   /* columnas de los intentos (la hoja tiene una más al inicio) */
+    const HEAD = ['Apellidos', 'Nombres', 'Nota /10', 'Correctas', 'Preguntas', 'Estado', 'Fecha', 'Lugar ranking'].concat(MET.map(m => m.etiqueta), ['Intento 1', 'Intento 2', 'Correctas 2', 'Salidas', 'Tiempo fuera', 'Salidas con pregunta abierta'], b.tarea ? ['Descuento'] : []), P1 = HEAD.indexOf('Intento 1') + 1;   /* columnas de los intentos (la hoja tiene una más al inicio) */
     const wb = XLSX.utils.book_new(), resumen = [];
     const fmtNota = ws => { const rg = XLSX.utils.decode_range(ws['!ref']); for (let i = rg.s.r; i <= rg.e.r; i++) { for (const k of [3, P1, P1 + 1]) { const c = ws[XLSX.utils.encode_cell({ r: i, c: k })]; if (c && c.t === 'n') c.z = '0.00'; } } };
     courses.forEach(course => {
@@ -269,7 +269,7 @@ async function exportXlsx() {
       lista.forEach((s, i) => {
         const r = byKey.get(Store.studentKey({ course, student_lastname: s.lastname, student_name: s.name }));
         const row = [s.lastname, s.name, r ? I.notaFinal(r) : '', r ? r.score || 0 : '', r ? r.total || 0 : '', r ? 'Completado' : 'Sin intento', r && r.timestamp ? new Date(r.timestamp).toLocaleString('es-EC') : '', r ? place.get(r) || '' : '']
-          .concat(MET.map(m => r ? L.fmtMetric(L.metricOf(r, m.clave), m) : ''), r ? [I.nota1(r), r.intento2 ? I.nota2(r) : '', r.intento2 ? r.intento2.score || 0 : ''] : ['', '', ''], salidasExcel(r));
+          .concat(MET.map(m => r ? L.fmtMetric(L.metricOf(r, m.clave), m) : ''), r ? [I.nota1(r), r.intento2 ? I.nota2(r) : '', r.intento2 ? r.intento2.score || 0 : ''] : ['', '', ''], salidasExcel(r), b.tarea ? [r ? -(I.restado(r) + I.restado(r.intento2)) || 0 : ''] : []);
         aoa.push([i + 1].concat(row)); resumen.push([course].concat(row));
       });
       const ws = XLSX.utils.aoa_to_sheet(aoa); ws['!cols'] = [{ wch: 4 }, { wch: 26 }, { wch: 24 }, { wch: 9 }, { wch: 10 }, { wch: 10 }, { wch: 12 }, { wch: 20 }, { wch: 12 }].concat(MET.map(() => ({ wch: 13 })), [{ wch: 10 }, { wch: 10 }, { wch: 12 }, { wch: 9 }, { wch: 13 }, { wch: 26 }]);

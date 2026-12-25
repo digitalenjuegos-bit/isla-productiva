@@ -9,3 +9,4 @@
 .idu-chips{ display:flex; flex-wrap:wrap; gap:8px; margin-bottom:10px; } .idu-chips button{ font:inherit; font-size:13px; border:2px solid #14203c; border-radius:999px; background:#fff; color:#1b2550; padding:5px 14px; cursor:pointer; } .idu-chips .lista{ background:#d3f5d8; } .idu-chips .vieja{ background:#ffe6e4; } .idu-chips .on{ box-shadow:0 0 0 3px #1f6fff; }
 .idu-par .idu-ada{ background:#cfe3ff; } .idu-seg{ font-weight:700; margin:4px 0; } .idu-inf{ line-height:1.5; margin-bottom:10px; } .idu-comp{ border-left:4px solid #1f6fff; padding-left:8px; }
 .idu-fila{ display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:flex-start; } .nowrap{ white-space:nowrap; }
+.ev-libreta { margin: 10px 0; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; } .ev-libreta a { text-decoration: none; } .ev-libreta small { color: var(--ev-suave); }

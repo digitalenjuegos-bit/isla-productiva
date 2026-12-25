@@ -13,6 +13,7 @@ import { resumen as salidasDe, fmtFuera, leer as leerSalidas } from './salidas.j
 import { iniciarIdukay } from './idukay-panel.js';
 import { cuidarSala } from './olvido.js';
 import { iniciarTareas } from './tareas-panel.js';
+import { enlazarLibreta } from './resguardo.js';
 import { fmtFecha } from './tareas.js';
 import { sha256, keyOk, sessionOk, setSessionKey } from './clave.js';
 
@@ -227,7 +228,7 @@ async function clearEvery() {
   try {
     const n = await Store.countEveryResult();
     if (!n) { toastT('No hay notas guardadas en este juego.'); return; }
-    const ok = prompt('Se borrarán ' + n + ' nota(s) de TODAS las ADAs de ' + JUEGO.titulo + '. No toca otros juegos, bancos, ajustes ni nóminas. No se puede deshacer.\n\nPara confirmar, escribe BORRAR:');
+    const ok = prompt('Se borrarán ' + n + ' nota(s) de TODAS las ADAs de ' + JUEGO.titulo + '. No toca otros juegos, bancos, ajustes ni nóminas. Quedarán 30 días en la papelera de LIBRETA Y RESPALDO.\n\nPara confirmar, escribe BORRAR:');
     if ((ok || '').trim().toUpperCase() !== 'BORRAR') { toastT('No se borró nada.'); return; }
     await Store.deleteEveryResult(); toastT('✔ Se borraron ' + n + ' notas.'); loadRows();
   } catch (e) { toastT('No se pudieron borrar (' + e.message + ')'); }
@@ -390,6 +391,7 @@ async function readRosterFile(f) {
 }
 
 /* ══════════ Arranque ══════════ */
+enlazarLibreta($('lnkLibreta'));
 function setTab(t) {
   $('estBar').hidden = t === 'tareas';   /* las tareas no dependen de ACTIVAR 45 MIN */
   document.querySelectorAll('.ev-tab').forEach(b => b.classList.toggle('on', b.dataset.tab === t));

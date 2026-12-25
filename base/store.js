@@ -3,6 +3,7 @@
    Propio de este juego:   juegos/<JUEGO.id>/notas, avances, reinicios, ajustes, activa, curso_activo. */
 import { JUEGO, FIREBASE_DB_URL, FIREBASE_ROOT } from './config.js';
 import { slugify } from './logic.js';
+import { aPapelera } from './resguardo.js';
 import { ajustarHora, leerEstado, nuevoEstado, nuevoSorteo, estaActivo } from './candado.js';
 
 export const DEFAULT_SETTINGS = Object.freeze(Object.assign(
@@ -43,10 +44,13 @@ export async function listResults(examId) {
 export const saveResult = row => fb(G + 'notas/' + fbKey(row.exam_id) + '/' + studentKey(row), 'PUT', row);
 export const getResult = row => fbRetry(G + 'notas/' + fbKey(row.exam_id) + '/' + studentKey(row));
 /* Borrar una nota devuelve los intentos: también se borra el avance que hubiera */
-export async function deleteResults(examId, ids) {
+export async function deleteResults(examId, ids) {   /* antes, copia en la papelera */
+  const filas = {}; for (const id of ids) filas[fbKey(id)] = await fbRetry(G + 'notas/' + fbKey(examId) + '/' + fbKey(id));
+  await aPapelera(fb, fbKey(JUEGO.id), fbKey(examId), filas);
   for (const id of ids) { await fb(G + 'notas/' + fbKey(examId) + '/' + fbKey(id), 'DELETE'); await deleteAvance(examId, id); }
 }
 export async function deleteAllResults(examId) {
+  await aPapelera(fb, fbKey(JUEGO.id), fbKey(examId), await fbRetry(G + 'notas/' + fbKey(examId)));
   for (const n of ['notas/', 'avances/', 'reinicios/', 'extra/']) await fb(G + n + fbKey(examId), 'DELETE');
 }
 
@@ -78,7 +82,8 @@ export async function countEveryResult() {
   const all = (await fb(G + 'notas')) || {};
   return Object.values(all).reduce((n, ex) => n + Object.keys(ex || {}).length, 0);
 }
-export async function deleteEveryResult() { for (const n of ['notas', 'avances', 'reinicios', 'extra']) await fb(G + n, 'DELETE'); }
+export async function deleteEveryResult() { for (const [ex, filas] of Object.entries((await fbRetry(G + 'notas')) || {})) await aPapelera(fb, fbKey(JUEGO.id), ex, filas);
+  for (const n of ['notas', 'avances', 'reinicios', 'extra']) await fb(G + n, 'DELETE'); }
 
 /* ══════════ Sala en línea (ver sala.js): solo competencia, nunca notas ══════════ */
 const MUDO = { mudo: true };   /* sin eco en la respuesta, para gastar menos descarga */

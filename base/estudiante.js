@@ -306,10 +306,12 @@ export async function iniciarEvaluacion(opts = {}) {
     if (TAREA) rec.salidas = Salidas.reglas(rec.salidas, ahora());   /* acaba de aceptar las reglas */
     let detenida = false, terminando = false, done = null;
     /* Antes que sincronizar(): al cerrar la página, la salida se anota y después sale el avance. La pregunta abierta la sabe velocidad.js (estado.abre) */
+    const preguntaAbierta = () => { const a = rec.estado && rec.estado.abre; return a && !rec.answered.some(x => x.pos === a.pos) ? rec.answered.length + 1 : 0; };
     if (!TEST || TAREA) Salidas.vigilar({ activa: () => !done && !terminando && !detenida && !document.querySelector('.sala-espera'),
-      pregunta: () => { const a = rec.estado && rec.estado.abre; return a && !rec.answered.some(x => x.pos === a.pos) ? rec.answered.length + 1 : 0; },
+      pregunta: preguntaAbierta,
       tomar: () => rec.salidas, poner: s => { rec.salidas = s; }, avisar: () => save(true), ahora,
       alCambiar: TAREA ? v => T.avisoPestana(v, { parar: hooks.alAbrirDocente, seguir: hooks.alCerrarDocente, entendido: n => { rec.salidas = Salidas.entendido(rec.salidas, ahora(), n); save(true); } }) : null });
+    if (TAREA) { T.protegerTexto(true); T.vigilarCopia(() => { if (done || terminando || detenida) return; rec.salidas = Salidas.copio(rec.salidas, ahora(), preguntaAbierta()); save(true); toast(T.AVISO_COPIA, 4000); }); }
     const local = () => setLocal(full, Object.assign({}, rec, { completed: false }));
     const sync = TEST ? null : I.sincronizar({ Store, examId: EXAM.examId, key,
       paquete: () => I.empaquetar(rec, { lsKey: EXAM.lsKey, nombre: p.name, apellido: p.lastname, curso: course, total: EXAM.cuantas }),
@@ -373,7 +375,7 @@ export async function iniciarEvaluacion(opts = {}) {
           try { const nueva = await Promise.race([enviarNota(fila), new Promise((_, no) => setTimeout(() => no(new Error('tiempo de espera agotado')), 10000))]); finish(); out.guardado = 'ok'; out.mensaje = nueva ? '✔ Resultado guardado correctamente. ¡Buen trabajo!' : 'Este intento ya estaba registrado desde otro equipo: se conserva el que se guardó primero.'; }
           catch (e) { finish(); addPending(fila); out.guardado = 'pendiente'; out.mensaje = 'Sin conexión con el servidor. Tu resultado quedó guardado en este equipo y se enviará solo apenas vuelva el internet (vuelve a abrir el juego en este mismo equipo).'; }
         }
-        saveNow = () => {};
+        saveNow = () => {}; if (TAREA) T.protegerTexto(false);
         done = out; return out;
       },
       /* Pantalla final (diseño del kart): trofeo, título, nota, 4 datos, guardado, retroalimentación, PDF y botones.

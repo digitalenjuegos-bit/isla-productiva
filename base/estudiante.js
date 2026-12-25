@@ -258,7 +258,7 @@ export async function iniciarEvaluacion(opts = {}) {
       if (res.blocked) {
         const r = res.record, f = r.timestamp ? new Date(r.timestamp).toLocaleString('es-EC') : '';
         msg('Ya completaste esta evaluación' + (f ? ' (registrada el ' + f + ')' : '') + '. Tu nota ' + (r.intento2 ? 'final ' : '') + 'es <b>' + I.fmtNota(I.notaFinal(r)) + '</b> sobre 10' +
-          (r.intento2 ? ' (primer intento ' + I.fmtNota(I.nota1(r)) + ', carrera extra ' + I.fmtNota(I.nota2(r)) + ').' : ', con ' + (r.score ?? '?') + ' de ' + (r.total || EXAM.cuantas) + ' aciertos.') + (I.conDescuento(r) ? ' Incluye 1 punto menos por cambiar de pestaña.' : '') +
+          (r.intento2 ? ' (primer intento ' + I.fmtNota(I.nota1(r)) + ', carrera extra ' + I.fmtNota(I.nota2(r)) + ').' : ', con ' + (r.score ?? '?') + ' de ' + (r.total || EXAM.cuantas) + ' aciertos.') + (I.conDescuento(r) ? ' Incluye 1 punto menos por salir del juego.' : '') +
           (res.enCola || res.sinRed ? ' No hay conexión con el servidor: revisa tu internet.' : '') +
           (!TAREA ? '' : (r.answers ? '<div class="ev-row"><button class="ev-btn verde" id="ev-pdfTarea" type="button">DESCARGAR MI PDF</button><button class="ev-btn azul" id="ev-revTarea" type="button">VER LAS RESPUESTAS</button></div>' : '')));
         if ($('ev-pdfTarea')) $('ev-pdfTarea').addEventListener('click', async ev => { const b = ev.currentTarget, x = b.textContent; b.disabled = true; b.textContent = 'PREPARANDO…'; try { await T.pdfDeNota(r, TAREA, EXAM.questions); b.textContent = '✔ PDF DESCARGADO'; } catch (e) { b.textContent = 'NO SE PUDO, INTÉNTALO OTRA VEZ'; } setTimeout(() => { b.disabled = false; b.textContent = x; }, 3000); });
@@ -302,13 +302,14 @@ export async function iniciarEvaluacion(opts = {}) {
     rec.intento = intento; if (base) rec.base = base; else delete rec.base;
     if (!res.offline) rec.rei = res.reinicio || '';
     const key = Store.studentKey({ course, student_lastname: p.lastname, student_name: p.name });
-    rec.salidas = res.rec ? Salidas.volver(Salidas.leer(rec.salidas), Date.now(), true) : Salidas.vacias();   /* si quedó una abierta, había cerrado la página */
+    rec.salidas = res.rec ? Salidas.volver(Salidas.leer(rec.salidas), ahora(), true) : Salidas.vacias();   /* si quedó una abierta, había cerrado la página */
+    if (TAREA) rec.salidas = Salidas.reglas(rec.salidas, ahora());   /* acaba de aceptar las reglas */
     let detenida = false, terminando = false, done = null;
     /* Antes que sincronizar(): al cerrar la página, la salida se anota y después sale el avance. La pregunta abierta la sabe velocidad.js (estado.abre) */
     if (!TEST || TAREA) Salidas.vigilar({ activa: () => !done && !terminando && !detenida && !document.querySelector('.sala-espera'),
       pregunta: () => { const a = rec.estado && rec.estado.abre; return a && !rec.answered.some(x => x.pos === a.pos) ? rec.answered.length + 1 : 0; },
-      tomar: () => rec.salidas, poner: s => { rec.salidas = s; }, avisar: () => save(true),
-      alCambiar: TAREA ? v => T.avisoPestana(v, { parar: hooks.alAbrirDocente, seguir: hooks.alCerrarDocente }) : null });
+      tomar: () => rec.salidas, poner: s => { rec.salidas = s; }, avisar: () => save(true), ahora,
+      alCambiar: TAREA ? v => T.avisoPestana(v, { parar: hooks.alAbrirDocente, seguir: hooks.alCerrarDocente, entendido: n => { rec.salidas = Salidas.entendido(rec.salidas, ahora(), n); save(true); } }) : null });
     const local = () => setLocal(full, Object.assign({}, rec, { completed: false }));
     const sync = TEST ? null : I.sincronizar({ Store, examId: EXAM.examId, key,
       paquete: () => I.empaquetar(rec, { lsKey: EXAM.lsKey, nombre: p.name, apellido: p.lastname, curso: course, total: EXAM.cuantas }),
@@ -351,7 +352,7 @@ export async function iniciarEvaluacion(opts = {}) {
         const v = preguntas[pos]; if (!v) throw new Error('pregunta inexistente: ' + pos);
         const prev = rec.answered.find(a => a.pos === pos);
         const ok = idx === v.answerIdx;
-        if (!prev) { rec.answered.push({ pos, id: v.id, q: v.q, options: v.options, correctIdx: v.answerIdx, selectedIdx: idx, ok, subtopic: v.subtopic }); save(true); }
+        if (!prev) { rec.answered.push({ pos, id: v.id, q: v.q, options: v.options, correctIdx: v.answerIdx, selectedIdx: idx, ok, subtopic: v.subtopic }); if (TAREA) rec.salidas = Salidas.respondio(rec.salidas, ahora(), rec.answered.length, ok); save(true); }
         const bien = prev ? prev.ok : ok;   /* al fallar siempre se muestra la correcta, también en las tareas (decisión del docente, 25-dic-2026) */
         return { ok: bien, correctaIdx: v.answerIdx, explicacion: v.explanation, yaRespondida: !!prev };
       },
@@ -359,7 +360,7 @@ export async function iniciarEvaluacion(opts = {}) {
       async terminar({ metricas } = {}) {
         if (done) return done;
         terminando = true; if (sync) await sync.cerrar();
-        const fuera = Salidas.volver(rec.salidas, Date.now(), false), menos = I.descuentoDe(EXAM.examId, fuera);
+        const fuera = Salidas.volver(rec.salidas, ahora(), false), menos = I.descuentoDe(EXAM.examId, fuera);
         const row = L.buildResultRow({ studentName: p.name, studentLastname: p.lastname, course, examId: EXAM.examId, answered: rec.answered, total: EXAM.cuantas, metricas,
           extra: { game: JUEGO.id, salidas: TEST ? undefined : fuera, descuento: menos || undefined, periodo: nom.period || '', exam_title: EXAM.title, exam_code: EXAM.code } });
         let fila = intento === 2 ? I.combinar(base, row) : row;
@@ -392,7 +393,7 @@ export async function iniciarEvaluacion(opts = {}) {
           '<div class="evf-datos">' + datos.map(([v, l]) => '<div class="evf-dato"><span class="evf-v">' + esc(String(v)) + '</span><span class="evf-l">' + esc(String(l).toUpperCase()) + '</span></div>').join('') + '</div></div>' +
           '<p class="ev-save evf-save ' + esc(r.guardado) + '">' + esc(r.mensaje) + '</p>' +
           (dos ? '<p class="evf-intentos">Primera nota: <b>' + I.fmtNota(r.nota1) + '</b> · Carrera extra: <b>' + I.fmtNota(r.nota) + '</b>. ' + (r.nota > r.nota1 ? 'Mejoraste: tu nota final es el promedio de los dos.' : 'Se conserva tu primera nota.') + '</p>' : '') +
-          (r.descuento ? '<p class="evf-intentos evf-menos">Por tus aciertos: <b>' + I.fmtNota(r.bruta) + '</b>. Se te restó <b>1 punto</b> por cambiar de pestaña dos veces.</p>' : '') +
+          (r.descuento ? '<p class="evf-intentos evf-menos">Por tus aciertos: <b>' + I.fmtNota(r.bruta) + '</b>. Se te restó <b>1 punto</b> por salir del juego dos veces.</p>' : '') +
           '<p class="evf-frase">' + esc(t.frase) + '</p>' +
           '<div class="evf-retro"><div class="evf-bien"><h3>Lo que hiciste bien</h3><ul>' + t.hiciste.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul></div>' +
           '<div class="evf-mejorar"><h3>Lo que debes mejorar</h3><ul>' + t.mejorar.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul></div></div>' +

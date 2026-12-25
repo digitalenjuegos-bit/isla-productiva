@@ -391,6 +391,7 @@ async function readRosterFile(f) {
 
 /* ══════════ Arranque ══════════ */
 function setTab(t) {
+  $('estBar').hidden = t === 'tareas';   /* las tareas no dependen de ACTIVAR 45 MIN */
   document.querySelectorAll('.ev-tab').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
   document.querySelectorAll('[data-pane]').forEach(p => { p.hidden = p.dataset.pane !== t; });
   if (t === 'nominas') refreshPeriods();

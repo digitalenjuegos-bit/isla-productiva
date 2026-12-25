@@ -147,7 +147,7 @@ export async function iniciarEvaluacion(opts = {}) {
   const TAREA = EXAM.tarea || null;
   if (TAREA) {
     T.estilos(); $('ev-start').insertAdjacentHTML('beforebegin', '<p class="tar-plazo" id="ev-plazo"></p>');
-    $('ev-plazo').innerHTML = ahora() < TAREA.fin ? '<b>Tarea para la casa.</b> Se cierra el <b>' + esc(T.fmtFecha(TAREA.fin)) + '</b>. Tienes un solo intento.' : '<b>Esta tarea se cerró</b> el ' + esc(T.fmtFecha(TAREA.fin)) + '. Entra para ver tu nota.';
+    $('ev-plazo').innerHTML = ahora() < TAREA.fin ? '<b>Tarea para la casa.</b> Se cierra el <b>' + esc(T.fmtFecha(TAREA.fin)) + '</b>. Tienes un solo intento.' : '<b>El tiempo para esta tarea terminó</b> el ' + esc(T.fmtFecha(TAREA.fin)) + '. Si ya la hiciste, elige tu nombre para ver tu nota. Si no alcanzaste a hacerla, ponte en contacto con tu docente.';
   }
   const block = text => { msg(esc(text)); $('ev-start').disabled = true; $('ev-start').dataset.closed = '1'; $('ev-hint').hidden = true; $('ev-courseWrap').hidden = true; $('ev-student').closest('label').hidden = true; if ($('ev-plazo')) $('ev-plazo').hidden = true; };
 
@@ -233,7 +233,7 @@ export async function iniciarEvaluacion(opts = {}) {
     Object.assign(TAREA, t);
     const res = await attempt(full, course), fin = T.plazoDe(TAREA, key);
     if (res.blocked) return res; res.plazo = fin;
-    if (ahora() >= fin) { const n = res.rec ? res.rec.answered.length : 0; msg('La tarea se cerró el ' + esc(T.fmtFecha(fin)) + '. ' + (n ? 'Respondiste ' + n + ' de ' + EXAM.cuantas + ' preguntas: tu docente decidirá la nota de lo que alcanzaste a hacer.' : 'No la empezaste, así que no tienes nota.')); return null; }
+    if (ahora() >= fin) { const n = res.rec ? res.rec.answered.length : 0; msg('El tiempo para esta tarea terminó el ' + esc(T.fmtFecha(fin)) + '. ' + (n ? 'Quedó guardado lo que respondiste: ' + n + ' de ' + EXAM.cuantas + ' preguntas. Ponte en contacto con tu docente para saber cómo seguir.' : 'No tenemos respuestas tuyas. Ponte en contacto con tu docente para conversarlo.')); return null; }
     /* Sin saber qué hay en el servidor no se empieza: en casa permitiría jugar varias veces */
     if (res.offline) { msg('No se pudo verificar tu intento. Revisa tu internet e inténtalo otra vez.'); return null; }
     return res;

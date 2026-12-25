@@ -4,6 +4,7 @@ import { JUEGO } from './config.js';
 import * as L from './logic.js';
 import * as Store from './store.js';
 import { RESULT_PREFIX } from './exam.js';
+import { puerta } from './acceso.js';
 import { keyOk, sessionOk, setSessionKey } from './clave.js';
 
 const $ = id => document.getElementById(id);
@@ -75,4 +76,4 @@ $('lvLogin').addEventListener('submit', async e => {
   if (!(await keyOk(k))) { $('lvErr').textContent = 'Clave incorrecta.'; return; }
   setSessionKey(k); start();
 });
-sessionOk().then(ok => { if (ok) start(); else { $('lvLogin').hidden = false; $('lvKey').focus(); } });
+puerta({ caja: $('lvLogin'), entrar: start, conClave: async () => { if (await sessionOk()) start(); else { $('lvLogin').hidden = false; $('lvKey').focus(); } } });

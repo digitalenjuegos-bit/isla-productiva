@@ -4,6 +4,7 @@
 import { JUEGO, FIREBASE_DB_URL, FIREBASE_ROOT } from './config.js';
 import { slugify } from './logic.js';
 import { aPapelera } from './resguardo.js';
+import { firmar, errorDe } from './acceso.js';
 import { ajustarHora, leerEstado, nuevoEstado, nuevoSorteo, estaActivo } from './candado.js';
 
 export const DEFAULT_SETTINGS = Object.freeze(Object.assign(
@@ -18,11 +19,11 @@ const G = 'juegos/' + fbKey(JUEGO.id) + '/';
 const LIMITE = () => (AbortSignal.timeout ? AbortSignal.timeout(20000) : undefined);
 async function fb(path, method = 'GET', body, extra) {
   const url = FIREBASE_DB_URL.replace(/\/+$/, '') + '/' + FIREBASE_ROOT + '/' + path + '.json' + (extra && extra.mudo ? '?print=silent' : extra && extra.claves ? '?shallow=true' : '');
-  const r = await fetch(url, Object.assign({ method, cache: 'no-store', headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined, body: body !== undefined ? JSON.stringify(body) : undefined, signal: LIMITE() }, extra || {}));
-  if (!r.ok) { let m = 'HTTP ' + r.status; try { const j = await r.json(); if (j && j.error) m += ' · ' + j.error; } catch (e) {} throw new Error(m); }
+  const r = await fetch(await firmar(url), Object.assign({ method, cache: 'no-store', headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined, body: body !== undefined ? JSON.stringify(body) : undefined, signal: LIMITE() }, extra || {}));
+  if (!r.ok) { let m = ''; try { const j = await r.json(); m = (j && j.error) || ''; } catch (e) {} throw errorDe(r, m); }
   return r.status === 204 ? null : r.json();
 }
-async function fbRetry(path) { try { return await fb(path); } catch (e) { return fb(path); } }
+async function fbRetry(path) { try { return await fb(path); } catch (e) { if (e.negado) throw e; return fb(path); } }
 const str = v => (typeof v === 'string' && v ? v : null);
 
 /* ══════════ Estado del juego: activo / inactivo, siempre con hora de cierre (ver candado.js) ══════════
@@ -42,6 +43,8 @@ export async function listResults(examId) {
   return Object.entries(o || {}).map(([k, v]) => Object.assign({}, v, { id: k }));
 }
 export const saveResult = row => fb(G + 'notas/' + fbKey(row.exam_id) + '/' + studentKey(row), 'PUT', row);
+/* El segundo intento va aparte: con las reglas cerradas el estudiante no puede tocar su primera nota */
+export const saveIntento2 = row => fb(G + 'notas/' + fbKey(row.exam_id) + '/' + studentKey(row) + '/intento2', 'PUT', row.intento2);
 export const getResult = row => fbRetry(G + 'notas/' + fbKey(row.exam_id) + '/' + studentKey(row));
 /* Borrar una nota devuelve los intentos: también se borra el avance que hubiera */
 export async function deleteResults(examId, ids) {   /* antes, copia en la papelera */

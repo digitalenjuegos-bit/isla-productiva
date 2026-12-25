@@ -211,8 +211,8 @@ export async function iniciarEvaluacion(opts = {}) {
     const enCola = () => ls.get(PENDING, {})[EXAM.examId + '|' + key];
     if (enCola()) { await flushPending(); if (enCola()) { retry(500); return { blocked: true, record: enCola(), enCola: true }; } }
     try {
-      const [rows, remoto, reinicio, extra] = await Promise.all([Store.listResults(EXAM.examId), Store.getAvance(EXAM.examId, key), Store.getReinicio(EXAM.examId, key), Store.getExtra(EXAM.examId, key)]);
-      const found = rows.filter(L.isCompletedRow).find(r => L.recordMatches(r, L.normalizeName(full), course));
+      const [nota, remoto, reinicio, extra] = await Promise.all([Store.getResult({ exam_id: EXAM.examId, course, student_lastname: pn.lastname, student_name: pn.name }), Store.getAvance(EXAM.examId, key), Store.getReinicio(EXAM.examId, key), Store.getExtra(EXAM.examId, key)]);
+      const found = nota && L.isCompletedRow(nota) ? nota : null;
       if (found && !I.puedeRepetir(found, extra)) return { blocked: true, record: found };
       const intento = found ? 2 : 1;
       const rec = I.elegirAvance({ local, remoto, reinicio, intento, lsKey: EXAM.lsKey, valido });
@@ -220,6 +220,7 @@ export async function iniciarEvaluacion(opts = {}) {
       return { blocked: false, intento, base: found || null, reinicio: reinicio || '', rec };
     } catch (e) {
       if (local && local.completed) return { blocked: true, record: local, sinRed: true };
+      if (e.negado) { msg('El servidor no permitió verificar tu intento. Recarga la página y, si sigue igual, avísale a tu docente.'); return null; }
       const sigue = local && valido(local) ? local : null;
       return { blocked: false, offline: true, intento: (sigue && sigue.intento) || 1, base: (sigue && sigue.base) || null, rec: sigue };
     }
@@ -232,7 +233,7 @@ export async function iniciarEvaluacion(opts = {}) {
     if (!t) { block('Esta tarea ya no está disponible. Avísale a tu docente.'); return null; }
     Object.assign(TAREA, t);
     const res = await attempt(full, course), fin = T.plazoDe(TAREA, key);
-    if (res.blocked) return res; res.plazo = fin;
+    if (!res || res.blocked) return res; res.plazo = fin;
     if (ahora() >= fin) { const n = res.rec ? res.rec.answered.length : 0; msg('El tiempo para esta tarea terminó el ' + esc(T.fmtFecha(fin)) + '. ' + (n ? 'Quedó guardado lo que respondiste: ' + n + ' de ' + EXAM.cuantas + ' preguntas. Ponte en contacto con tu docente para saber cómo seguir.' : 'No tenemos respuestas tuyas. Ponte en contacto con tu docente para conversarlo.')); return null; }
     /* Sin saber qué hay en el servidor no se empieza: en casa permitiría jugar varias veces */
     if (res.offline) { msg('No se pudo verificar tu intento. Revisa tu internet e inténtalo otra vez.'); return null; }

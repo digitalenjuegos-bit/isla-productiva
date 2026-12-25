@@ -15,6 +15,7 @@ import { cuidarSala } from './olvido.js';
 import { iniciarTareas } from './tareas-panel.js';
 import { enlazarLibreta } from './resguardo.js';
 import { fmtFecha } from './tareas.js';
+import { puerta, salirGoogle } from './acceso.js';
 import { sha256, keyOk, sessionOk, setSessionKey } from './clave.js';
 
 const $ = id => document.getElementById(id);
@@ -432,7 +433,7 @@ buildExtra();
 if (JUEGO.tareas) pestTareas = iniciarTareas({ bancos: () => banks.filter(b => !b.tarea), tareas: () => banks.filter(b => b.tarea).map(b => b.tarea), nomina: () => ({ roster: ROSTER, periodo: PERIOD, clave: PERIOD_KEY }), refrescar: refreshMeta, arm, copy, avisar: toastT,
   ver: id => { code = id; $('pFilter').value = ''; renderExams(); loadSettings(); loadRows(); setTab('notas'); $('faltanBox').open = $('cursoBox').open = true; } });
 $('pLogin').addEventListener('submit', login);
-$('btnLogout').addEventListener('click', () => { setSessionKey(null); location.reload(); });
+$('btnLogout').addEventListener('click', async () => { setSessionKey(null); await salirGoogle(); location.reload(); });
 $('btnChangeKey').addEventListener('click', changeKey);
 document.querySelectorAll('.ev-tab').forEach(b => b.addEventListener('click', () => setTab(b.dataset.tab)));
 $('pExam').addEventListener('change', function () { code = this.value; $('pFilter').value = ''; renderExams(); loadSettings(); loadRows(); });
@@ -467,5 +468,5 @@ $('btnAikPublish').addEventListener('click', publishAiken);
 $('nomFile').addEventListener('change', function () { const f = this.files && this.files[0]; if (f) readRosterFile(f).then(t => { $('nomText').value = t; checkNomina(); }); });
 $('btnNomCheck').addEventListener('click', checkNomina);
 $('btnNomSave').addEventListener('click', saveNomina);
-sessionOk().then(ok => { if (ok) start(); else $('pKey').focus(); });
+puerta({ caja: $('pLogin'), entrar: start, conClave: async () => { if (await sessionOk()) start(); else $('pKey').focus(); } });
 cuidarSala();   /* cierra la sala que quedó olvidada de otra clase */

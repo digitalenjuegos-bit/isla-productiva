@@ -13,6 +13,7 @@ import { resumen as salidasDe, fmtFuera, leer as leerSalidas } from './salidas.j
 import { iniciarIdukay } from './idukay-panel.js';
 import { cuidarSala } from './olvido.js';
 import { iniciarTareas } from './tareas-panel.js';
+import { toca } from './tareas.js';
 import { enlazarLibreta } from './resguardo.js';
 import { fmtFecha } from './tareas.js';
 import { puerta, salirGoogle } from './acceso.js';
@@ -165,13 +166,13 @@ function listasCurso() {
   const con = [...new Set(rowsP.map(r => r.course || ''))].filter(Boolean), cs = Object.keys(ROSTER).filter(c => b.tarea ? b.tarea.cursos.includes(c) : b.level ? c.indexOf(b.level) === 0 : con.includes(c)); con.forEach(c => { if (!cs.includes(c)) cs.push(c); });
   return cs.sort().map(course => {
     const vistos = new Set(), lista = (ROSTER[course] || []).map(full => { const p = L.splitFull(full), k = Store.studentKey({ course, student_lastname: p.lastname, student_name: p.name }), r = por.get(k); vistos.add(k);
-      return { nombre: p.lastname + ', ' + p.name, nota: r ? I.notaFinal(r) : null, estado: medio.has(k) ? 'A medias' : 'Sin intento' }; });
+      return { nombre: p.lastname + ', ' + p.name, nota: r ? I.notaFinal(r) : null, estado: medio.has(k) ? 'A medias' : b.tarea && !toca(b.tarea, course, k) ? 'No asignada' : 'Sin intento' }; });
     por.forEach((r, k) => { if (r.course === course && !vistos.has(k)) lista.push({ nombre: (r.student_lastname || '') + ', ' + (r.student_name || ''), nota: I.notaFinal(r), estado: '' }); });
     return { course, lista };
   });
 }
 function renderFaltan() {
-  const f = $('pFilter').value, cs = !code ? [] : listasCurso().filter(c => (!f || c.course === f) && (ROSTER[c.course] || []).length).map(c => ({ course: c.course, total: c.lista.length, l: c.lista.filter(x => x.nota == null) }));
+  const f = $('pFilter').value, cs = !code ? [] : listasCurso().filter(c => (!f || c.course === f) && (ROSTER[c.course] || []).length).map(c => ({ course: c.course, lista: c.lista.filter(x => x.estado !== 'No asignada' || x.nota != null) })).map(c => ({ course: c.course, total: c.lista.length, l: c.lista.filter(x => x.nota == null) }));
   $('faltanCount').textContent = cs.length ? '(' + cs.reduce((n, c) => n + c.l.length, 0) + ')' : '';
   $('pFaltan').innerHTML = !cs.length ? '<p class="ev-help">No hay una nómina cargada para esta evaluación.</p>' : cs.map(c => '<div class="fal-curso"><b>' + esc(c.course) + ' · ' + (c.l.length ? 'faltan ' + c.l.length + ' de ' + c.total : 'todos rindieron (' + c.total + ')') + '</b>' +
     c.l.map(x => '<span class="' + (x.estado === 'A medias' ? 'medio' : '') + '">' + esc(x.nombre) + (x.estado === 'A medias' ? ' · a medias' : '') + '</span>').join('') + '</div>').join('');
@@ -265,7 +266,7 @@ async function exportXlsx() {
     const wb = XLSX.utils.book_new(), resumen = [];
     const fmtNota = ws => { const rg = XLSX.utils.decode_range(ws['!ref']); for (let i = rg.s.r; i <= rg.e.r; i++) { for (const k of [3, P1, P1 + 1]) { const c = ws[XLSX.utils.encode_cell({ r: i, c: k })]; if (c && c.t === 'n') c.z = '0.00'; } } };
     courses.forEach(course => {
-      const lista = (ROSTER[course] || []).map(L.splitFull);
+      const lista = (ROSTER[course] || []).map(L.splitFull).filter(s => !b.tarea || toca(b.tarea, course, Store.studentKey({ course, student_lastname: s.lastname, student_name: s.name })));
       rowsP.filter(r => r.course === course).forEach(r => { if (!lista.some(s => Store.studentKey({ course, student_lastname: s.lastname, student_name: s.name }) === Store.studentKey(r))) lista.push({ lastname: r.student_lastname, name: r.student_name }); });
       const aoa = [['Nº'].concat(HEAD)];
       lista.forEach((s, i) => {

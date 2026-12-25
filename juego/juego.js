@@ -490,7 +490,7 @@ function responder(p, i, botones) {
   (r.ok ? sonar.acierto : sonar.fallo)();
   botones.forEach((b, k) => { b.disabled = true; if (k === r.correctaIdx) b.classList.add('ok'); else if (k === i) b.classList.add('bad'); });
   r.ok ? celebra.acertar(botones[i], card) : celebra.fallar(botones[i], botones[r.correctaIdx]);
-  card.append(el('p', 'ip-fb ' + (r.ok ? 'ok' : 'bad'), r.ok ? '¡Correcto! Elige tu lote de materiales.' : (r.oculta ? 'No era esa. Verás la correcta cuando se cierre la tarea.' : 'No era esa. La correcta es la ' + 'ABCD'[r.correctaIdx] + '.')));
+  card.append(el('p', 'ip-fb ' + (r.ok ? 'ok' : 'bad'), r.ok ? '¡Correcto! Elige tu lote de materiales.' : 'No era esa. La correcta es la ' + 'ABCD'[r.correctaIdx] + '.'));
   if (r.explicacion) card.append(el('p', 'ip-exp', r.explicacion.replace(/\*\*/g, '')));
   const fila = el('div', 'ev-row'), seguir = el('button', 'ev-btn azul', 'CONTINUAR ▸'); seguir.type = 'button';
   seguir.addEventListener('click', mostrarLote); fila.append(seguir); card.append(fila); seguir.focus();

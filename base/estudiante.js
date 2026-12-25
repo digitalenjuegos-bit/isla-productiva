@@ -255,8 +255,8 @@ export async function iniciarEvaluacion(opts = {}) {
         msg('Ya completaste esta evaluación' + (f ? ' (registrada el ' + f + ')' : '') + '. Tu nota ' + (r.intento2 ? 'final ' : '') + 'es <b>' + I.fmtNota(I.notaFinal(r)) + '</b> sobre 10' +
           (r.intento2 ? ' (primer intento ' + I.fmtNota(I.nota1(r)) + ', carrera extra ' + I.fmtNota(I.nota2(r)) + ').' : ', con ' + (r.score ?? '?') + ' de ' + (r.total || EXAM.cuantas) + ' aciertos.') + (I.conDescuento(r) ? ' Incluye 1 punto menos por cambiar de pestaña.' : '') +
           (res.enCola || res.sinRed ? ' No hay conexión con el servidor: revisa tu internet.' : '') +
-          (!TAREA ? '' : (T.respuestasVisibles(TAREA) ? '' : ' Las respuestas correctas se verán desde el ' + esc(T.fmtFecha(T.cierreFinal(TAREA))) + ', con este mismo enlace.') + (r.answers ? '<div class="ev-row"><button class="ev-btn verde" id="ev-pdfTarea" type="button">DESCARGAR MI PDF</button>' + (T.respuestasVisibles(TAREA) ? '<button class="ev-btn azul" id="ev-revTarea" type="button">VER LAS RESPUESTAS</button>' : '') + '</div>' : '')));
-        if ($('ev-pdfTarea')) $('ev-pdfTarea').addEventListener('click', async ev => { const b = ev.currentTarget, x = b.textContent; b.disabled = true; b.textContent = 'PREPARANDO…'; try { await T.pdfDeNota(r, TAREA, EXAM.questions, !T.respuestasVisibles(TAREA)); b.textContent = '✔ PDF DESCARGADO'; } catch (e) { b.textContent = 'NO SE PUDO, INTÉNTALO OTRA VEZ'; } setTimeout(() => { b.disabled = false; b.textContent = x; }, 3000); });
+          (!TAREA ? '' : (r.answers ? '<div class="ev-row"><button class="ev-btn verde" id="ev-pdfTarea" type="button">DESCARGAR MI PDF</button><button class="ev-btn azul" id="ev-revTarea" type="button">VER LAS RESPUESTAS</button></div>' : '')));
+        if ($('ev-pdfTarea')) $('ev-pdfTarea').addEventListener('click', async ev => { const b = ev.currentTarget, x = b.textContent; b.disabled = true; b.textContent = 'PREPARANDO…'; try { await T.pdfDeNota(r, TAREA, EXAM.questions); b.textContent = '✔ PDF DESCARGADO'; } catch (e) { b.textContent = 'NO SE PUDO, INTÉNTALO OTRA VEZ'; } setTimeout(() => { b.disabled = false; b.textContent = x; }, 3000); });
         if ($('ev-revTarea')) $('ev-revTarea').addEventListener('click', () => T.mostrarRevision(r, EXAM.questions, { esc, explicar: L.renderExplanation }));
         return;
       }
@@ -274,7 +274,7 @@ export async function iniciarEvaluacion(opts = {}) {
         '<li>Responderás <b>' + EXAM.cuantas + '</b> preguntas. Tu nota es sobre 10: cada acierto vale ' + String(Math.round(1000 / EXAM.cuantas) / 100).replace('.', ',') + ' puntos.</li>' +
         (segundo ? '<li>Tu docente te habilitó esta oportunidad, con otras preguntas del mismo tema. En la primera sacaste <b>' + I.fmtNota(I.nota1(res.base)) + '</b>. Si ahora sacas más, tu nota final será el <b>promedio</b> de los dos; si no, se queda la primera. Nunca baja.</li>'
           : '<li>Tienes <b>un solo intento</b>.</li>') +
-        (TAREA ? (TEST ? '' : '<li>Vas a entrar como <b>' + esc($('ev-student').value) + '</b>. Si no eres tú, pulsa VOLVER: la nota quedará a ese nombre.</li>') + '<li>Puedes hacerla por partes hasta el <b>' + esc(T.fmtFecha(res.plazo || TAREA.fin)) + '</b>. A esa hora se cierra, aunque estés jugando.</li><li>Al responder sabrás si acertaste. Las respuestas correctas se ven cuando la tarea se cierre.</li>' : '') +
+        (TAREA ? (TEST ? '' : '<li>Vas a entrar como <b>' + esc($('ev-student').value) + '</b>. Si no eres tú, pulsa VOLVER: la nota quedará a ese nombre.</li>') + '<li>Puedes hacerla por partes hasta el <b>' + esc(T.fmtFecha(res.plazo || TAREA.fin)) + '</b>. A esa hora se cierra, aunque estés jugando.</li><li>Al responder verás si acertaste y cuál era la respuesta correcta.</li>' : '') +
         '<li>Si se cierra la página, vuelve a entrar con tu nombre y continúas donde ibas, también desde otro equipo. Empezar de nuevo no es posible.</li>' +
         '<li>' + (segundo ? 'El ranking cuenta solo la primera.</li><li>' : '') + 'En el ranking gana quien acierta más; entre empates, ' + L.metricasDe(JUEGO.metricas, EXAM.settings).map(m => esc(m.etiqueta.toLowerCase())).join(' y luego ') + '. Tu nota no se muestra a tus compañeros.</li>' +
         (JUEGO.metricas.some(m => m.clave === 'respuesta') ? '<li>Tu nota depende solo de tus aciertos: demorarte en responder <b>no te quita puntos</b>.' + (L.velocidadCuenta(EXAM.settings) ? ' Tu rapidez al acertar solo cuenta para el ranking.' : '') + '</li>' : '') +
@@ -347,8 +347,8 @@ export async function iniciarEvaluacion(opts = {}) {
         const prev = rec.answered.find(a => a.pos === pos);
         const ok = idx === v.answerIdx;
         if (!prev) { rec.answered.push({ pos, id: v.id, q: v.q, options: v.options, correctIdx: v.answerIdx, selectedIdx: idx, ok, subtopic: v.subtopic }); save(true); }
-        const bien = prev ? prev.ok : ok, tapar = !!TAREA && !bien;   /* tarea abierta: solo se dice que no era esa */
-        return { ok: bien, correctaIdx: tapar ? -1 : v.answerIdx, explicacion: tapar ? '' : v.explanation, oculta: tapar, yaRespondida: !!prev };
+        const bien = prev ? prev.ok : ok;   /* al fallar siempre se muestra la correcta, también en las tareas (decisión del docente, 25-dic-2026) */
+        return { ok: bien, correctaIdx: v.answerIdx, explicacion: v.explanation, yaRespondida: !!prev };
       },
       guardarEstado(estado) { if (done || terminando) return; rec.estado = estado; save(); },   /* ya terminada: no reabrir el intento */
       async terminar({ metricas } = {}) {
@@ -360,7 +360,7 @@ export async function iniciarEvaluacion(opts = {}) {
         let fila = intento === 2 ? I.combinar(base, row) : row;
         /* nota = la de ESTE intento; notaFinal = la que cuenta */
         const out = { nota: I.nota1(row), bruta: row.grade, descuento: menos, correctas: row.score, total: row.total, fila, respondidas: rec.answered.slice(), intento,
-          nota1: I.nota1(fila), notaFinal: I.notaFinal(fila), ocultar: !!TAREA, verDesde: TAREA ? 'desde el ' + T.fmtFecha(T.cierreFinal(TAREA)) + ', entrando con el mismo enlace.' : '' };
+          nota1: I.nota1(fila), notaFinal: I.notaFinal(fila) };
         const finish = () => setLocal(full, { completed: true, grade: fila.grade, descuento: I.restado(fila), score: fila.score, total: fila.total, timestamp: fila.timestamp, intento2: intento === 2 ? { grade: row.grade, descuento: menos, score: row.score, total: row.total } : null });
         if (TEST) { out.guardado = 'prueba'; out.mensaje = 'Modo prueba del docente: esta nota no se guarda y ningún estudiante pierde su intento.'; }
         else {
@@ -396,7 +396,7 @@ export async function iniciarEvaluacion(opts = {}) {
           '<button class="evf-btn blanco" id="ev-home" type="button">' + 'VOLVER AL INICIO' + '</button></div>' +
           '<div class="evf-revision" id="ev-revbox" hidden>' + r.respondidas.slice().sort((a, b) => a.pos - b.pos).map((a, i) =>
             '<div class="ev-rq ' + (a.ok ? 'ok' : 'bad') + '"><b>' + (a.ok ? '✔ ' : '✖ ') + (i + 1) + '. ' + esc(a.q) + '</b><div>Tu respuesta: ' + esc(a.options[a.selectedIdx] ?? '—') + '</div>' +
-            (a.ok || r.ocultar ? '' : '<div>Correcta: ' + esc(a.options[a.correctIdx]) + '</div>') + (!r.ocultar && preguntas[a.pos] && preguntas[a.pos].explanation ? '<div class="ev-exp">' + L.renderExplanation(preguntas[a.pos].explanation) + '</div>' : '') + '</div>').join('') +
+            (a.ok ? '' : '<div>Correcta: ' + esc(a.options[a.correctIdx]) + '</div>') + (preguntas[a.pos] && preguntas[a.pos].explanation ? '<div class="ev-exp">' + L.renderExplanation(preguntas[a.pos].explanation) + '</div>' : '') + '</div>').join('') +
           '</div></div>';
         el.querySelector('#ev-rev').addEventListener('click', ev => {
           const box = el.querySelector('#ev-revbox'), abrir = box.hidden; box.hidden = !abrir;

@@ -350,6 +350,15 @@ export async function iniciarEvaluacion(opts = {}) {
       examen: { titulo: EXAM.title, codigo: EXAM.code, nivel: EXAM.level }, ajustes: Object.assign({}, EXAM.settings),
       estudiante: { completo: full, nombre: p.name, apellido: p.lastname, curso: course }, prueba: TEST,
       preguntas, respondidas: rec.answered.slice(), estadoGuardado: rec.estado,
+      /* Pregunta adicional del mismo banco, para juegos por tiempo: nunca una de la evaluación ni de `usadas` (los id ya mostrados).
+         No se guarda como respuesta ni cambia la nota. Con `id` vuelve a mostrar esa. null = el banco se agotó */
+      adicional(usadas = [], id = null) {
+        const suyas = new Set(rec.plan.map(e => e.qi)), textos = new Set([...suyas].map(i => EXAM.questions[i].q.trim())), ya = new Set(usadas);
+        const libres = EXAM.questions.map((_, i) => i).filter(i => !suyas.has(i) && !ya.has(i) && !textos.has(EXAM.questions[i].q.trim())); if (!libres.length && id === null) return null;
+        const qi = id !== null && EXAM.questions[id] && !suyas.has(id) ? id : libres[Math.floor(Math.random() * libres.length)]; if (qi === undefined) return null;
+        const una = [EXAM.questions[qi]], v = L.questionView(una, L.buildPlan(una, 1), 0);
+        return { id: qi, q: v.q, options: v.options, responder: idx => ({ ok: idx === v.answerIdx, correctaIdx: v.answerIdx, explicacion: v.explanation }) };
+      },
       responder(pos, idx) {
         const v = preguntas[pos]; if (!v) throw new Error('pregunta inexistente: ' + pos);
         const prev = rec.answered.find(a => a.pos === pos);

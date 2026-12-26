@@ -101,6 +101,19 @@ export const borrarSalaCierre = () => fb(G + 'sala/cierre', 'DELETE');
 export const saveSalaCampo = (campo, v) => fb(G + 'sala/viva/' + campo, 'PUT', v, MUDO);
 export const saveSalaPos = (jid, txt) => fb(G + 'sala/viva/p/' + jid, 'PUT', txt, MUDO);
 export const saveSalaQuien = (jid, txt) => fb(G + 'sala/quien/' + jid, 'PUT', txt, MUDO);
+/* Batalla en directo entre equipos (juegos con JUEGO.sala.equipos): textos cortos que se pisan, y aviso inmediato de cada cambio */
+export const saveArena = (ruta, txt) => fb(G + 'sala/arena/' + ruta, 'PUT', txt, MUDO);
+/* Reserva: escribe solo si nadie lo hizo antes. true = es tuya; false = otro llegó primero. Sin red, lanza error */
+export async function reservarArena(ruta, txt) {
+  const r = await fetch(await firmar(FIREBASE_DB_URL.replace(/\/+$/, '') + '/' + FIREBASE_ROOT + '/' + G + 'sala/arena/' + ruta + '.json'), { method: 'PUT', cache: 'no-store', headers: { 'Content-Type': 'application/json', 'if-match': 'null_etag' }, body: JSON.stringify(txt), signal: AbortSignal.timeout ? AbortSignal.timeout(4000) : undefined });
+  if (r.status === 412) return false; if (!r.ok) throw new Error('reserva ' + r.status); return true;
+}
+export const soltarArena = ruta => fb(G + 'sala/arena/' + ruta, 'DELETE');
+export function oirArena(ruta, f) {   /* f(camino, dato) en cada cambio; devuelve cómo dejar de oír. Se reconecta sola */
+  const e = new EventSource(FIREBASE_DB_URL.replace(/\/+$/, '') + '/' + FIREBASE_ROOT + '/' + G + 'sala/arena/' + ruta + '.json');
+  for (const k of ['put', 'patch']) e.addEventListener(k, m => { try { const d = JSON.parse(m.data); if (d) f(d.path, d.data); } catch (err) {} });
+  return () => e.close();
+}
 /* Hora de Firebase en ms (la escribe el propio servidor): sirve para que todos los equipos compartan un reloj */
 export const horaServidor = () => fb(G + 'hora', 'PUT', { '.sv': 'timestamp' });
 export const deleteSalaJugador = async jid => { await fb(G + 'sala/viva/p/' + jid, 'DELETE'); await fb(G + 'sala/quien/' + jid, 'DELETE'); };

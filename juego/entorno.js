@@ -55,7 +55,7 @@ export function armarEntorno({ scene, camera, renderer, sol, C }) {
   let antes = 0;
   function mover(now, portada) {
     const dt = Math.min(0.1, (now - antes) / 1000); antes = now;
-    cielo.position.set(camera.position.x, camera.position.y - (portada ? 7 : 0), camera.position.z); cielo.rotation.y = now / 260000;
+    cielo.position.set(camera.position.x, camera.position.y - (portada ? 7 : 0), camera.position.z); cielo.rotation.y = now / (portada ? 60000 : 260000);
     if (velero) { velero.rotation.set(Math.sin(now / 1300) * 0.05, 0.4 + Math.sin(now / 9000) * 0.2, Math.sin(now / 1700) * 0.04); velero.position.y = MAR + Math.sin(now / 1100) * 0.06; }
     maquetas.forEach(m => { const u = m.userData; u.vuelta *= Math.exp(-dt * 1.6); m.scale.setScalar(m.scale.x + (u.e - m.scale.x) * Math.min(1, dt * 4)); m.rotation.y = u.giro + Math.sin(now / 2600) * 0.35 + u.vuelta; m.position.y = u.y + Math.sin(now / 1500 + u.giro) * 0.07; });
   }

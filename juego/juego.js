@@ -9,6 +9,7 @@
    Valor de la isla = 1 punto por bloque puesto + bono de cada proyecto completo.
    Ranking: aciertos (ocultos), luego mayor valor, luego menor tiempo.
    ══════════════════════════════════════════════════════════════════════════ */
+import { crearGlobos } from './globos.js';
 import * as THREE from 'three';
 import { crearVelocidad } from '../base/velocidad.js';
 import { iniciarEvaluacion } from '../base/estudiante.js';
@@ -118,12 +119,13 @@ function medirRendimiento(now) {
 document.body.classList.add('en-portada'); const CENTRO_ISLA = new THREE.Vector3(C, M.SUELO, C);
 $('juego').hidden = false;
 scene.fog.near = 60; scene.fog.far = 140;
+const globos = crearGlobos(scene, [[0, 17, 25, 2.3, '#f2574a', '#fff3df', '$'], [1.6, 21, 24, 1.9, '#2f8fd8', '#ffd23f', ''], [3.1, 16, 27, 2.4, '#2fa86a', '#fff3df', '$'], [4.7, 20, 24, 2.1, '#ff9a2e', '#7b4fd0', '']].map(([a, y, r, tam, c1, c2, letra]) => ({ x: C + Math.cos(a) * r, y: M.SUELO + y - 8, z: C + Math.sin(a) * r, tam, colores: [c1, c2], letra }))), calma = matchMedia('(prefers-reduced-motion: reduce)').matches;
 renderer.setAnimationLoop(now => {
   const a = now / 14000;
   camera.position.set(C + Math.cos(a) * 40, 24, C + Math.sin(a) * 40);
   camera.lookAt(C, M.SUELO - 1, C);
   const w = innerWidth, h = innerHeight; if (w >= 900) camera.setViewOffset(w, h, -w * 0.2, 0, w, h); else camera.setViewOffset(w, h, 0, -h * 0.24, w, h);   /* la isla queda en el hueco que deja el menú */
-  entorno.mover(now, true); ambiente.mover(1 / 60, 0, 1, CENTRO_ISLA);
+  if (!calma) globos.mover(now / 1000, camera); entorno.mover(now, true); ambiente.mover(1 / 60, 0, 1, CENTRO_ISLA);
   renderer.render(scene, camera);
 });
 $('ipComo').addEventListener('click', () => { $('ipComoCapa').hidden = false; });
@@ -141,7 +143,7 @@ const sesion = await iniciarEvaluacion({
 const perfil = await P.cargar(sesion.estudiante, sesion.prueba);   /* antes de la sala: su apariencia sale en el podio */
 const sala = sesion.tarea ? null : await entrarSala({ sesion, personaje: perfil.apariencia });
 if (sala && sala.salida) await salidaComun(sala, x => (x === 'ya' ? sonar.lote : sonar.reloj)());
-$('portada').hidden = true; $('ipComoCapa').hidden = true; camera.clearViewOffset();
+globos.quitar(); $('portada').hidden = true; $('ipComoCapa').hidden = true; camera.clearViewOffset();
 document.body.classList.remove('en-portada');
 enJuego = true; aplicarCalidad();
 camera.rotation.order = 'YXZ';

@@ -378,13 +378,14 @@ export async function iniciarEvaluacion(opts = {}) {
         return { ok: bien, correctaIdx: v.answerIdx, explicacion: v.explanation, yaRespondida: !!prev };
       },
       guardarEstado(estado) { if (done || terminando) return; rec.estado = estado; save(); },   /* ya terminada: no reabrir el intento */
-      /* sobre: 'respondidas' = la partida acabó antes que las preguntas (juegos por tiempo en la sala): aciertos entre lo respondido */
-      async terminar({ metricas, sobre } = {}) {
-        if (done) return done; const parcial = sobre === 'respondidas' && !TAREA && rec.answered.length > 0 && rec.answered.length < EXAM.cuantas;
+      /* sobre: 'respondidas' = la partida acabó antes que las preguntas (juegos por tiempo en la sala): aciertos entre lo respondido.
+         'aparecidas' = entre las preguntas que le salieron (`vistas`): la que dejó pasar cuenta como error; la que nunca salió, no */
+      async terminar({ metricas, sobre, vistas = 0 } = {}) {
+        if (done) return done; const van = rec.answered.length, cuenta = sobre === 'aparecidas' ? Math.max(van, Math.min(EXAM.cuantas, vistas)) : sobre === 'respondidas' ? van : EXAM.cuantas, parcial = !TAREA && van > 0 && cuenta < EXAM.cuantas;
         terminando = true; if (sync) await sync.cerrar();
         const fuera = Salidas.volver(rec.salidas, ahora(), false), menos = I.descuentoDe(EXAM.examId, fuera);
-        const row = L.buildResultRow({ studentName: p.name, studentLastname: p.lastname, course, examId: EXAM.examId, answered: rec.answered, total: parcial ? rec.answered.length : EXAM.cuantas, metricas,
-          extra: { ...(parcial ? { incompleto: true, respondidas: rec.answered.length, preguntas_ada: EXAM.cuantas, nota_sobre: 'respondidas' } : {}), game: JUEGO.id, salidas: SIN ? undefined : fuera, descuento: menos || undefined, periodo: nom.period || '', exam_title: EXAM.title, exam_code: EXAM.code } });
+        const row = L.buildResultRow({ studentName: p.name, studentLastname: p.lastname, course, examId: EXAM.examId, answered: rec.answered, total: parcial ? cuenta : EXAM.cuantas, metricas,
+          extra: { ...(parcial ? { incompleto: true, respondidas: rec.answered.length, preguntas_ada: EXAM.cuantas, nota_sobre: sobre } : {}), game: JUEGO.id, salidas: SIN ? undefined : fuera, descuento: menos || undefined, periodo: nom.period || '', exam_title: EXAM.title, exam_code: EXAM.code } });
         let fila = intento === 2 ? I.combinar(base, row) : row;
         /* nota = la de ESTE intento; notaFinal = la que cuenta */
         const out = { nota: I.nota1(row), bruta: row.grade, descuento: menos, correctas: row.score, total: row.total, fila, respondidas: rec.answered.slice(), intento,

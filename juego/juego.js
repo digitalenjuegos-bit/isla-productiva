@@ -9,6 +9,7 @@
    Valor de la isla = 1 punto por bloque puesto + bono de cada proyecto completo.
    Ranking: aciertos (ocultos), luego mayor valor, luego menor tiempo.
    ══════════════════════════════════════════════════════════════════════════ */
+import { crearPortada } from './portada.js';
 import { crearGlobos } from './globos.js';
 import * as THREE from 'three';
 import { crearVelocidad } from '../base/velocidad.js';
@@ -100,7 +101,7 @@ function aplicarCalidad() {
   entorno.calidad(q); if (M.usarModelos(q === 'baja' ? 1 : 2)) reconstruir();
 }
 /* Los modelos llegan después: mientras tanto (o si fallan) se ven los bloques planos */
-cargar('mundo').then(ok => { if (ok) { entorno.poner(); aplicarCalidad(); } });
+const conMundo = cargar('mundo'); conMundo.then(ok => { if (ok) { entorno.poner(); aplicarCalidad(); } });
 const conPersonaje = cargar('personaje');
 /* Calidad automática: si el equipo no llega a ~28 cuadros por segundo, baja un nivel (nunca sube sola) */
 const medidor = { t0: 0, cuadros: 0 };
@@ -117,14 +118,16 @@ function medirRendimiento(now) {
 
 /* ══════════ Portada: la isla gira despacio detrás del menú ══════════ */
 document.body.classList.add('en-portada'); const CENTRO_ISLA = new THREE.Vector3(C, M.SUELO, C);
+let obra = null; Promise.all([conPersonaje, conMundo]).then(() => { if (!enJuego) obra = crearPortada(scene, C, M.SUELO); });
 $('juego').hidden = false;
 scene.fog.near = 60; scene.fog.far = 140;
 const globos = crearGlobos(scene, [[0, 17, 25, 2.3, '#f2574a', '#fff3df', '$'], [1.6, 21, 24, 1.9, '#2f8fd8', '#ffd23f', ''], [3.1, 16, 27, 2.4, '#2fa86a', '#fff3df', '$'], [4.7, 20, 24, 2.1, '#ff9a2e', '#7b4fd0', '']].map(([a, y, r, tam, c1, c2, letra]) => ({ x: C + Math.cos(a) * r, y: M.SUELO + y - 8, z: C + Math.sin(a) * r, tam, colores: [c1, c2], letra }))), calma = matchMedia('(prefers-reduced-motion: reduce)').matches;
 renderer.setAnimationLoop(now => {
-  const a = now / 14000;
-  camera.position.set(C + Math.cos(a) * 40, 24, C + Math.sin(a) * 40);
-  camera.lookAt(C, M.SUELO - 1, C);
-  const w = innerWidth, h = innerHeight; if (w >= 900) camera.setViewOffset(w, h, -w * 0.2, 0, w, h); else camera.setViewOffset(w, h, 0, -h * 0.24, w, h);   /* la isla queda en el hueco que deja el menú */
+  const w = innerWidth, h = innerHeight, ancha = w > h * 1.15, a = calma ? 0 : Math.sin(now / 5200) * 0.16, r = 9, fv = ancha ? 54 : 80;   /* la cámara no sale del claro: más lejos quedaría dentro de los árboles */
+  if (camera.fov !== fv) { camera.fov = fv; camera.updateProjectionMatrix(); }
+  camera.position.set(C + Math.sin(a) * r, M.SUELO + 3.7, C + Math.cos(a) * r); camera.lookAt(C, M.SUELO + 2.1, C);
+  if (ancha) camera.setViewOffset(w, h, -w * 0.215, 0, w, h); else camera.setViewOffset(w, h, 0, -h * 0.29, w, h);   /* la obra queda en el hueco que deja el menú */
+  if (obra) obra.mover(now / 1000);
   if (!calma) globos.mover(now / 1000, camera); entorno.mover(now, true); ambiente.mover(1 / 60, 0, 1, CENTRO_ISLA);
   renderer.render(scene, camera);
 });
@@ -143,7 +146,7 @@ const sesion = await iniciarEvaluacion({
 const perfil = await P.cargar(sesion.estudiante, sesion.prueba);   /* antes de la sala: su apariencia sale en el podio */
 const sala = sesion.tarea ? null : await entrarSala({ sesion, personaje: perfil.apariencia });
 if (sala && sala.salida) await salidaComun(sala, x => (x === 'ya' ? sonar.lote : sonar.reloj)());
-globos.quitar(); $('portada').hidden = true; $('ipComoCapa').hidden = true; camera.clearViewOffset();
+globos.quitar(); if (obra) obra.quitar(); obra = null; $('portada').hidden = true; $('ipComoCapa').hidden = true; camera.clearViewOffset();
 document.body.classList.remove('en-portada');
 enJuego = true; aplicarCalidad();
 camera.rotation.order = 'YXZ';

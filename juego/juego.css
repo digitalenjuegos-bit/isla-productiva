@@ -177,3 +177,19 @@ body.libre .ip-proy { opacity: .75; }
 /* ── Portada: el menú a un lado para que se vea la isla (juego.js corre la cámara) ── */
 @media (min-width: 900px) { .ip-portada { align-items: flex-start; padding-left: 6vw; } .ip-portada > * { align-self: flex-start; }
   .ip-logo, .ip-lema, .ip-portada-row, .ip-pie, .ip-portada #inicio { width: min(460px, 42vw); box-sizing: border-box; } .ip-portada .ev-start { width: 100%; } .ip-lema { text-align: center; } .ip-portada-row { justify-content: center; } .ip-logo-b { font-size: clamp(40px, 5.6vw, 74px); } }
+
+/* ── Portada: tarjeta y botones con relieve; en celular horizontal todo cabe en la pantalla ── */
+.ip-portada .ev-start { background: #fffaf0; border: 4px solid #1f4d5c; border-radius: 20px; box-shadow: 0 7px 0 #12303a, 0 20px 34px rgba(12,20,46,.35); }
+.ip-portada .ev-start .ev-sub { margin: 0; color: #1f4d5c; font-weight: 800; font-size: 16px; text-align: center; }
+.ip-portada #ev-start { border-radius: 14px; padding: 15px; font-size: 20px; letter-spacing: 1px; background: #2f9e4f; box-shadow: 0 6px 0 #1d6a33; position: relative; overflow: hidden; } .ip-portada #ev-start:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 8px 0 #1d6a33; } .ip-portada #ev-start:active:not(:disabled) { transform: translateY(5px); box-shadow: 0 1px 0 #1d6a33; }
+.ip-portada #ev-start:not(:disabled)::after { content: ''; position: absolute; top: -20%; bottom: -20%; left: -30%; width: 18%; background: rgba(255,255,255,.45); transform: skewX(-20deg); animation: po-brillo 3.6s 1.2s infinite; } @keyframes po-brillo { 0% { left: -30%; } 28%, 100% { left: 130%; } }
+.ip-portada #ev-start:disabled { opacity: 1; background: #d9d3c4; color: #746d5e; box-shadow: 0 6px 0 #b9b19d; }
+.ip-portada .ev-start .ev-msg:not(:empty) { background: #ffefc9; border: 2px solid #f2b51c; color: #5a3b00; border-radius: 12px; font-weight: 600; }
+.ip-portada #ipComo { border: 3px solid #fff; border-radius: 14px; padding: 10px 22px; background: rgba(20,28,62,.78); color: #fff; font: 800 15px var(--ev-fuente); letter-spacing: .5px; } .ip-portada #ipComo::before { content: '?'; display: inline-grid; place-items: center; width: 21px; height: 21px; margin-right: 9px; border-radius: 50%; background: #ffd23c; color: #1b2540; font-weight: 900; }
+@media (max-height: 460px) and (orientation: landscape) {
+  .ip-portada { width: 43vw; min-width: 0; margin: 0 0 0 3vw; padding: 6px 0; min-height: 100vh; gap: 6px; justify-content: center; align-items: center; box-sizing: border-box; }
+  .ip-logo-a, .ip-logo-b { font-size: clamp(22px, 9.5vh, 38px); margin: 0; } .ip-lema, .ip-pie { display: none; }
+  .ip-portada .ev-start { display: grid; grid-template-columns: 1fr 1fr; width: 100%; max-width: none; margin: 0; padding: 9px 13px; gap: 6px; border-width: 3px; } .ip-portada .ev-start > * { grid-column: 1 / -1; min-width: 0; } .ip-portada .ev-start > label { grid-column: auto; } .ip-portada #ev-courseWrap[hidden] ~ label { grid-column: 1 / -1; } .ip-portada .ev-start select { width: 100%; min-width: 0; }
+  .ip-portada #ev-start { padding: 8px; font-size: 16px; } .ip-portada #ipComo { padding: 5px 14px; font-size: 12px; margin: 0; } .ip-portada { position: fixed; inset: 0; width: auto; margin: 0; padding: 6px 0 6px 3vw; align-items: flex-start; } .ip-portada > * { width: 43vw !important; box-sizing: border-box; } .ip-portada-row { justify-content: center; } .ip-logo { flex-direction: row; justify-content: center; gap: 10px; } .ip-logo-b { margin: 0; } }
+@media (prefers-reduced-motion: reduce) { .ip-portada #ev-start::after { animation: none !important; } }
+@media (max-height: 460px) and (orientation: landscape) { .ip-logo-a, .ip-logo-b { font-size: min(9.5vh, 4.1vw); } }

@@ -32,6 +32,7 @@ import { crearAmbiente } from './ambiente.js';
 import { crearMovimiento } from './movimiento.js';
 import { crearCelebracion } from './celebrar.js';
 import { sonar, alternarMudo, estaMudo } from './sonido.js';
+import { oirSala, nivelSala, sonidoSala } from './musica.js';
 
 const $ = id => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -144,6 +145,7 @@ const sesion = await iniciarEvaluacion({
 });
 /* Sala en línea: si el docente abrió una, aquí se espera la salida. null = partida normal, como siempre */
 const perfil = await P.cargar(sesion.estudiante, sesion.prueba);   /* antes de la sala: su apariencia sale en el podio */
+if (!sesion.tarea) oirSala({ ada: sesion.examen.codigo, curso: sesion.estudiante.curso, prueba: sesion.prueba }).catch(() => {});   /* música de la sala: nunca frena la entrada */
 const sala = sesion.tarea ? null : await entrarSala({ sesion, personaje: perfil.apariencia });
 if (sala && sala.salida) await salidaComun(sala, x => (x === 'ya' ? sonar.lote : sonar.reloj)());
 globos.quitar(); if (obra) obra.quitar(); obra = null; $('portada').hidden = true; $('ipComoCapa').hidden = true; camera.clearViewOffset();
@@ -698,6 +700,7 @@ bucleJuego = now => {
   const h = enIsla() ? mira() : null;
   marco.visible = !!h; if (h) marco.position.set(h.x + 0.5, h.y + 0.5, h.z + 0.5);
   $('ipReloj').textContent = fmt(st.tiempoMs);
+  nivelSala(pausado ? 0 : $('ipCapa').hidden ? 1 : 0.5);
   const b = $('ipBuild'); b.textContent = st.fase === 'construir' ? '⏱ ' + Math.ceil(st.buildLeft) + ' s' : st.fase === 'libre' ? '∞ LIBRE' : ''; b.classList.toggle('low', st.fase === 'construir' && st.buildLeft <= 5);
   movi.dibujar(() => renderer.render(scene, camera), tercera);
 };

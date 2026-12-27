@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="base/base.css">
 <link rel="stylesheet" href="base/apertura.css">
 <link rel="stylesheet" href="base/podio.css">
+<link rel="stylesheet" href="juego/musica.css">
 </head>
 <body class="ev-page ev-live sala-pag">
 <main class="lv-wrap">
@@ -51,6 +52,6 @@
     <p class="sala-red" id="sRed"></p>
   </div>
 </main>
-<script type="module">import { iniciarSalaDocente } from './base/sala-docente.js'; import { calificador } from './base/cierre.js'; import { crearPodio } from './base/podio.js'; iniciarSalaDocente({ calificador: calificador(), podio: crearPodio() }); import { montarApertura } from './base/apertura.js'; montarApertura('./juego/apertura/');</script>
+<script type="module">import { iniciarSalaDocente } from './base/sala-docente.js'; import { calificador } from './base/cierre.js'; import { crearPodio } from './base/podio.js'; iniciarSalaDocente({ calificador: calificador(), podio: crearPodio() }); import { montarApertura } from './base/apertura.js'; montarApertura('./juego/apertura/'); import { controlesMusica } from './juego/musica.js'; controlesMusica(document.getElementById('sAbrir'));</script>
 </body>
 </html>

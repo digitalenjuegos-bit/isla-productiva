@@ -267,6 +267,7 @@ export async function iniciarEvaluacion(opts = {}) {
           (r.intento2 ? ' (primer intento ' + I.fmtNota(I.nota1(r)) + ', carrera extra ' + I.fmtNota(I.nota2(r)) + ').' : ', con ' + (r.score ?? '?') + ' de ' + (r.total || EXAM.cuantas) + ' aciertos.') + (I.conDescuento(r) ? ' Incluye 1 punto menos por salir del juego.' : '') + (I.conPremio(r) ? ' Incluye el punto extra de tu equipo ganador.' : '') +
           (res.enCola || res.sinRed ? ' No hay conexión con el servidor: revisa tu internet.' : '') +
           (!TAREA ? '' : (r.answers ? '<div class="ev-row"><button class="ev-btn verde" id="ev-pdfTarea" type="button">DESCARGAR MI PDF</button><button class="ev-btn azul" id="ev-revTarea" type="button">VER LAS RESPUESTAS</button></div>' : '')));
+        if (!TAREA && r.answers && r.answers.items) { const d = document.createElement('div'); d.className = 'ev-row'; d.append(T.botonPDF(r, { titulo: EXAM.title, clase: true }, EXAM.questions, 'ev-btn verde')); $('ev-msg').append(d); }
         if ($('ev-pdfTarea')) $('ev-pdfTarea').addEventListener('click', async ev => { const b = ev.currentTarget, x = b.textContent; b.disabled = true; b.textContent = 'PREPARANDO…'; try { await T.pdfDeNota(r, TAREA, EXAM.questions); b.textContent = '✔ PDF DESCARGADO'; } catch (e) { b.textContent = 'NO SE PUDO, INTÉNTALO OTRA VEZ'; } setTimeout(() => { b.disabled = false; b.textContent = x; }, 3000); });
         if ($('ev-revTarea')) $('ev-revTarea').addEventListener('click', () => T.mostrarRevision(r, EXAM.questions, { esc, explicar: L.renderExplanation }));
         return;
@@ -352,6 +353,7 @@ export async function iniciarEvaluacion(opts = {}) {
             const r = await Store.getResult(fila), este = r && (intento === 2 ? r.intento2 : r); if (!este || !este.answers || este.answers.completed !== true) continue;
             sync.cerrar(); setLocal(full, null);
             aviso().textContent = 'Tu docente terminó la partida y registró tu nota: ' + I.fmtNota(este.grade) + ' sobre 10. Acertaste ' + (este.score || 0) + ' de ' + (este.total || 0) + (este.answers.nota_sobre === 'respondidas' ? ' preguntas respondidas.' : ' preguntas.') + (intento === 2 ? ' Tu nota final es ' + I.fmtNota(I.notaFinal(r)) + '.' : '');
+            { const o = document.querySelector('.sala-cerrada'), v = o.querySelector('button'), d = document.createElement('div'); d.style.margin = '10px 0'; d.append(T.botonPDF(r, { titulo: EXAM.title, clase: true }, EXAM.questions, v ? v.className : 'ev-btn verde')); aviso().after(d); }
             return;
           } catch (e) {}
         }
@@ -380,15 +382,17 @@ export async function iniciarEvaluacion(opts = {}) {
       guardarEstado(estado) { if (done || terminando) return; rec.estado = estado; save(); },   /* ya terminada: no reabrir el intento */
       /* sobre: 'respondidas' = la partida acabó antes que las preguntas (juegos por tiempo en la sala): aciertos entre lo respondido.
          'aparecidas' = entre las preguntas que le salieron (`vistas`): la que dejó pasar cuenta como error; la que nunca salió, no */
-      async terminar({ metricas, sobre, vistas = 0, sala = '' } = {}) {
+      /* pasadas: posiciones que le aparecieron y no respondió; quedan en la nota para el repaso y el PDF */
+      async terminar({ metricas, sobre, vistas = 0, pasadas = [], sala = '' } = {}) {
         if (done) return done; const van = rec.answered.length, cuenta = sobre === 'aparecidas' ? Math.max(van, Math.min(EXAM.cuantas, vistas)) : sobre === 'respondidas' ? van : EXAM.cuantas, parcial = !TAREA && van > 0 && cuenta < EXAM.cuantas;
         terminando = true; if (sync) await sync.cerrar();
         const fuera = Salidas.volver(rec.salidas, ahora(), false), menos = I.descuentoDe(EXAM.examId, fuera);
+        const saltadas = parcial && sobre === 'aparecidas' ? pasadas.filter(k => preguntas[k] && !rec.answered.some(a => a.pos === k)).map(k => ({ q: preguntas[k].q, options: preguntas[k].options, correctIdx: preguntas[k].answerIdx, subtopic: preguntas[k].subtopic || '', explanation: preguntas[k].explanation || '' })) : [];
         const row = L.buildResultRow({ studentName: p.name, studentLastname: p.lastname, course, examId: EXAM.examId, answered: rec.answered, total: parcial ? cuenta : EXAM.cuantas, metricas,
-          extra: { ...(parcial ? { incompleto: true, respondidas: rec.answered.length, preguntas_ada: EXAM.cuantas, nota_sobre: sobre } : {}), sala: sala || undefined, game: JUEGO.id, salidas: SIN ? undefined : fuera, descuento: menos || undefined, periodo: nom.period || '', exam_title: EXAM.title, exam_code: EXAM.code } });
+          extra: { ...(parcial ? { incompleto: true, respondidas: rec.answered.length, preguntas_ada: EXAM.cuantas, nota_sobre: sobre } : {}), sala: sala || undefined, pasadas: saltadas.length ? saltadas.map(a => ({ question: a.q, options: a.options, correct: a.correctIdx, topic: a.subtopic })) : undefined, game: JUEGO.id, salidas: SIN ? undefined : fuera, descuento: menos || undefined, periodo: nom.period || '', exam_title: EXAM.title, exam_code: EXAM.code } });
         let fila = intento === 2 ? I.combinar(base, row) : row;
         /* nota = la de ESTE intento; notaFinal = la que cuenta */
-        const out = { nota: I.nota1(row), bruta: row.grade, descuento: menos, correctas: row.score, total: row.total, fila, respondidas: rec.answered.slice(), intento,
+        const out = { nota: I.nota1(row), bruta: row.grade, descuento: menos, correctas: row.score, total: row.total, fila, respondidas: rec.answered.slice(), pasadas: saltadas, intento,
           nota1: I.nota1(fila), notaFinal: I.notaFinal(fila) };
         if (PRACTICA) { out.guardado = 'prueba'; out.practica = true; out.mensaje = 'Partida adicional: sirve para competir y practicar. Tu nota de este tema ya estaba guardada y no cambia.'; done = out; saveNow = () => {}; return out; }
         const finish = () => setLocal(full, { completed: true, grade: fila.grade, descuento: I.restado(fila), score: fila.score, total: fila.total, timestamp: fila.timestamp, intento2: intento === 2 ? { grade: row.grade, descuento: menos, score: row.score, total: row.total } : null });
@@ -433,6 +437,7 @@ export async function iniciarEvaluacion(opts = {}) {
           '<div class="evf-revision" id="ev-revbox" hidden>' + r.respondidas.slice().sort((a, b) => a.pos - b.pos).map((a, i) =>
             '<div class="ev-rq ' + (a.ok ? 'ok' : 'bad') + '"><b>' + (a.ok ? '✔ ' : '✖ ') + (i + 1) + '. ' + esc(a.q) + '</b><div>Tu respuesta: ' + esc(a.options[a.selectedIdx] ?? '—') + '</div>' +
             (a.ok ? '' : '<div>Correcta: ' + esc(a.options[a.correctIdx]) + '</div>') + (preguntas[a.pos] && preguntas[a.pos].explanation ? '<div class="ev-exp">' + L.renderExplanation(preguntas[a.pos].explanation) + '</div>' : '') + '</div>').join('') +
+          (r.pasadas || []).map(a => '<div class="ev-rq bad"><b>✖ ' + esc(a.q) + '</b><div>La dejaste pasar.</div><div>Correcta: ' + esc(a.options[a.correctIdx]) + '</div>' + (a.explanation ? '<div class="ev-exp">' + L.renderExplanation(a.explanation) + '</div>' : '') + '</div>').join('') +
           '</div></div>';
         el.querySelector('#ev-rev').addEventListener('click', ev => {
           const box = el.querySelector('#ev-revbox'), abrir = box.hidden; box.hidden = !abrir;

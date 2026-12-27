@@ -264,7 +264,7 @@ export async function iniciarEvaluacion(opts = {}) {
       if (res.blocked) {
         const r = res.record, f = r.timestamp ? new Date(r.timestamp).toLocaleString('es-EC') : '';
         msg('Ya completaste esta evaluación' + (f ? ' (registrada el ' + f + ')' : '') + '. Tu nota ' + (r.intento2 ? 'final ' : '') + 'es <b>' + I.fmtNota(I.notaFinal(r)) + '</b> sobre 10' +
-          (r.intento2 ? ' (primer intento ' + I.fmtNota(I.nota1(r)) + ', carrera extra ' + I.fmtNota(I.nota2(r)) + ').' : ', con ' + (r.score ?? '?') + ' de ' + (r.total || EXAM.cuantas) + ' aciertos.') + (I.conDescuento(r) ? ' Incluye 1 punto menos por salir del juego.' : '') +
+          (r.intento2 ? ' (primer intento ' + I.fmtNota(I.nota1(r)) + ', carrera extra ' + I.fmtNota(I.nota2(r)) + ').' : ', con ' + (r.score ?? '?') + ' de ' + (r.total || EXAM.cuantas) + ' aciertos.') + (I.conDescuento(r) ? ' Incluye 1 punto menos por salir del juego.' : '') + (I.conPremio(r) ? ' Incluye el punto extra de tu equipo ganador.' : '') +
           (res.enCola || res.sinRed ? ' No hay conexión con el servidor: revisa tu internet.' : '') +
           (!TAREA ? '' : (r.answers ? '<div class="ev-row"><button class="ev-btn verde" id="ev-pdfTarea" type="button">DESCARGAR MI PDF</button><button class="ev-btn azul" id="ev-revTarea" type="button">VER LAS RESPUESTAS</button></div>' : '')));
         if ($('ev-pdfTarea')) $('ev-pdfTarea').addEventListener('click', async ev => { const b = ev.currentTarget, x = b.textContent; b.disabled = true; b.textContent = 'PREPARANDO…'; try { await T.pdfDeNota(r, TAREA, EXAM.questions); b.textContent = '✔ PDF DESCARGADO'; } catch (e) { b.textContent = 'NO SE PUDO, INTÉNTALO OTRA VEZ'; } setTimeout(() => { b.disabled = false; b.textContent = x; }, 3000); });
@@ -380,12 +380,12 @@ export async function iniciarEvaluacion(opts = {}) {
       guardarEstado(estado) { if (done || terminando) return; rec.estado = estado; save(); },   /* ya terminada: no reabrir el intento */
       /* sobre: 'respondidas' = la partida acabó antes que las preguntas (juegos por tiempo en la sala): aciertos entre lo respondido.
          'aparecidas' = entre las preguntas que le salieron (`vistas`): la que dejó pasar cuenta como error; la que nunca salió, no */
-      async terminar({ metricas, sobre, vistas = 0 } = {}) {
+      async terminar({ metricas, sobre, vistas = 0, sala = '' } = {}) {
         if (done) return done; const van = rec.answered.length, cuenta = sobre === 'aparecidas' ? Math.max(van, Math.min(EXAM.cuantas, vistas)) : sobre === 'respondidas' ? van : EXAM.cuantas, parcial = !TAREA && van > 0 && cuenta < EXAM.cuantas;
         terminando = true; if (sync) await sync.cerrar();
         const fuera = Salidas.volver(rec.salidas, ahora(), false), menos = I.descuentoDe(EXAM.examId, fuera);
         const row = L.buildResultRow({ studentName: p.name, studentLastname: p.lastname, course, examId: EXAM.examId, answered: rec.answered, total: parcial ? cuenta : EXAM.cuantas, metricas,
-          extra: { ...(parcial ? { incompleto: true, respondidas: rec.answered.length, preguntas_ada: EXAM.cuantas, nota_sobre: sobre } : {}), game: JUEGO.id, salidas: SIN ? undefined : fuera, descuento: menos || undefined, periodo: nom.period || '', exam_title: EXAM.title, exam_code: EXAM.code } });
+          extra: { ...(parcial ? { incompleto: true, respondidas: rec.answered.length, preguntas_ada: EXAM.cuantas, nota_sobre: sobre } : {}), sala: sala || undefined, game: JUEGO.id, salidas: SIN ? undefined : fuera, descuento: menos || undefined, periodo: nom.period || '', exam_title: EXAM.title, exam_code: EXAM.code } });
         let fila = intento === 2 ? I.combinar(base, row) : row;
         /* nota = la de ESTE intento; notaFinal = la que cuenta */
         const out = { nota: I.nota1(row), bruta: row.grade, descuento: menos, correctas: row.score, total: row.total, fila, respondidas: rec.answered.slice(), intento,
@@ -399,6 +399,12 @@ export async function iniciarEvaluacion(opts = {}) {
         }
         saveNow = () => {}; if (TAREA) T.protegerTexto(false);
         done = out; return out;
+      },
+      /* Sala con premio: avisa cuando la página del docente ya sumó el punto extra al equipo ganador (hasta 5 minutos). Actualiza r */
+      async esperarPremio(r, alLlegar) {
+        if (TEST || PRACTICA || !r || !r.fila) return; const dos = r.intento === 2;
+        for (let k = 0; k < 75; k++) { await new Promise(s => setTimeout(s, 4000)); let f = null; try { f = await Store.getResult(r.fila); } catch (e) { continue; }
+          if (!f || !I.premiado(dos ? f.intento2 : f)) continue; const antes = dos ? r.notaFinal : r.nota; r.premio = I.PREMIO; r.nota = dos ? I.nota2(f) : I.nota1(f); r.nota1 = I.nota1(f); r.notaFinal = I.notaFinal(f); return alLlegar({ antes, ahora: dos ? r.notaFinal : r.nota }); }
       },
       /* Pantalla final (diseño del kart): trofeo, título, nota, 4 datos, guardado, retroalimentación, PDF y botones.
          opciones = { titulo, subtitulo, datos: [[valor, etiqueta], …] (hasta 3, además de los aciertos),

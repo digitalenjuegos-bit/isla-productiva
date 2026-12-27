@@ -45,6 +45,8 @@ export async function listResults(examId) {
 export const saveResult = row => fb(G + 'notas/' + fbKey(row.exam_id) + '/' + studentKey(row), 'PUT', row);
 /* El segundo intento va aparte: con las reglas cerradas el estudiante no puede tocar su primera nota */
 export const saveIntento2 = row => fb(G + 'notas/' + fbKey(row.exam_id) + '/' + studentKey(row) + '/intento2', 'PUT', row.intento2);
+/* Punto extra del equipo ganador (lo pone la página del docente): sí = true lo da, false lo quita. extra = en la carrera extra */
+export const savePremio = (row, si, extra) => fb(G + 'notas/' + fbKey(row.exam_id) + '/' + (row.id || studentKey(row)) + (extra ? '/intento2' : '') + '/premio', 'PUT', si ? 1 : null);
 export const getResult = row => fbRetry(G + 'notas/' + fbKey(row.exam_id) + '/' + studentKey(row));
 /* Borrar una nota devuelve los intentos: también se borra el avance que hubiera */
 export async function deleteResults(examId, ids) {   /* antes, copia en la papelera */

@@ -156,11 +156,13 @@ export async function iniciarEvaluacion(opts = {}) {
   /* Cursos: el del enlace (?curso=2BGU, 1BGU-B) o el habilitado en el panel; si no, todos los cursos de la nómina */
   const norm = x => String(x).toUpperCase().replace(/[^0-9A-Z]/g, '');
   const rawCourse = PARAMS.get('curso');
-  const only = TAREA ? null : rawCourse ? (Object.keys(ROSTER).find(c => norm(c) === norm(rawCourse)) || rawCourse.toUpperCase()) : nom.activeCourse;
-  const courses = TEST ? ['DOCENTE'] : TAREA ? TAREA.cursos.filter(c => ROSTER[c]) : only ? (ROSTER[only] ? [only] : []) : Object.keys(ROSTER).sort((a, b) => a.localeCompare(b, 'es', { numeric: true }));   /* sin curso habilitado: todos los niveles */
+  let only = TAREA ? null : rawCourse ? (Object.keys(ROSTER).find(c => norm(c) === norm(rawCourse)) || rawCourse.toUpperCase()) : nom.activeCourse;
+  const cursosDe = o => o ? (ROSTER[o] ? [o] : []) : Object.keys(ROSTER).sort((a, b) => a.localeCompare(b, 'es', { numeric: true }));
+  let courses = TEST ? ['DOCENTE'] : TAREA ? TAREA.cursos.filter(c => ROSTER[c]) : cursosDe(only);   /* sin curso habilitado: todos los niveles */
   const meToca = (n, c) => { const p = L.parseName(n); return T.toca(TAREA, c, Store.studentKey({ course: c, student_lastname: p.lastname, student_name: p.name })); };   /* tarea solo para algunos */
   const lists = TEST ? { DOCENTE: [TEST_NAME] } : TAREA ? Object.fromEntries(courses.map(c => [c, ROSTER[c].filter(n => meToca(n, c))])) : ROSTER;
-  $('ev-course').innerHTML = (courses.length > 1 ? '<option value="">Todos</option>' : '') + courses.map(c => '<option>' + esc(c) + '</option>').join('');
+  const pintarCursos = () => { $('ev-course').innerHTML = (courses.length > 1 ? '<option value="">Todos</option>' : '') + courses.map(c => '<option>' + esc(c) + '</option>').join(''); };
+  pintarCursos();
   const fill = () => {
     const c = $('ev-course').value;
     $('ev-student').innerHTML = '<option value="">Elige tu nombre</option>' + courses.filter(x => !c || x === c).map(x =>
@@ -202,6 +204,26 @@ export async function iniciarEvaluacion(opts = {}) {
   if (courses.length === 1) $('ev-course').value = courses[0];
   fill();
   try { const n = sessionStorage.getItem(NOMBRE); sessionStorage.removeItem(NOMBRE); if (n && !TEST && [...$('ev-student').options].some(o => o.value === n)) { $('ev-student').value = n; onStudent(); } } catch (e) {}
+
+  /* Si el docente cambia el curso o el tema mientras esta portada está abierta, se actualiza sola (cada 10 s y al volver a la pestaña) */
+  let temaAlEntrar, mirandoCambios = false;
+  const mirarCambios = async () => {
+    if (mirandoCambios || document.hidden) return; mirandoCambios = true;
+    try {
+      const [c, tema] = await Promise.all([rawCourse ? only : Store.getActiveCourse(), PARAMS.get('ada') ? '' : Store.getActive()]);
+      const libre = $('ev-start').textContent === 'COMENZAR' && !$('ev-ok') && $('ev-start').dataset.closed !== '1', full = $('ev-student').value;
+      if (temaAlEntrar === undefined) temaAlEntrar = tema;
+      if (!libre || !vigilaCambios) return;
+      if (tema && tema !== temaAlEntrar) { try { if (full) sessionStorage.setItem(NOMBRE, full); } catch (e) {} location.reload(); return; }
+      const nuevos = cursosDe(c || null);
+      if (nuevos.length && nuevos.join('|') !== courses.join('|')) {
+        const antes = full ? selectedCourse() : ''; only = c || null; courses = nuevos; pintarCursos(); $('ev-courseWrap').hidden = courses.length === 1; fill();
+        if (full && courses.includes(antes)) { const op = [...$('ev-student').options].find(o => o.value === full && o.parentNode.label === antes); if (op) { op.selected = true; onStudent(); } } }
+    } catch (e) { /* sin red: se queda como estaba */ } finally { mirandoCambios = false; }
+  };
+  let vigilaCambios = TEST || TAREA ? 0 : setInterval(mirarCambios, 10000);
+  const alVolver = () => { if (vigilaCambios) mirarCambios(); }; if (vigilaCambios) { document.addEventListener('visibilitychange', alVolver); mirarCambios(); }
+  const dejarDeMirar = () => { clearInterval(vigilaCambios); vigilaCambios = 0; document.removeEventListener('visibilitychange', alVolver); };
 
   const valido = r => L.isValidPlan(r.plan, EXAM.questions, EXAM.cuantas);
   /* ¿Puede jugar, qué intento y desde dónde? Manda el servidor: si el docente borró la nota, se vuelve a
@@ -274,7 +296,7 @@ export async function iniciarEvaluacion(opts = {}) {
       }
       if (res.practica) toast('Partida adicional: tu nota de este tema ya está guardada y no cambia.', 7000);
       if (!solo && !res.practica && !(await reglas(res))) return;
-      resolve(crearSesion(full, course, res));
+      dejarDeMirar(); resolve(crearSesion(full, course, res));
     });
   });
 

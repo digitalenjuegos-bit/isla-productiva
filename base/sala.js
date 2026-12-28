@@ -130,7 +130,9 @@ async function lateTodavia(viva) {
   try { for (let k = 0; k < 6; k++) { await dormir(2000); const v = await conLimite(Store.getSala(), 5000).catch(() => null); if (v && v.id === viva.id && v.latido !== viva.latido) return true; } return false; }
   finally { ov.remove(); }
 }
-export async function entrarSala({ sesion, personaje = '' }) {
+/* enSala: si el docente cierra, el aviso de la sala (con podio y nota) sale antes que el del juego desactivado (estudiante.js) */
+export async function entrarSala(o) { const s = await entrar(o); if (s) o.sesion.enSala = true; return s; }
+async function entrar({ sesion, personaje = '' }) {
   if (!JUEGO.sala) return null;
   const e = sesion.estudiante, para = { ada: sesion.examen.codigo, curso: e.curso, prueba: sesion.prueba };
   /* Un pedido perdido no deja a nadie fuera: se insiste hasta 8 s. Sin red se juega igual, atento por si hay sala */

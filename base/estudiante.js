@@ -296,10 +296,23 @@ export async function iniciarEvaluacion(opts = {}) {
       }
       if (res.practica) toast('Partida adicional: tu nota de este tema ya está guardada y no cambia.', 7000);
       if (!solo && !res.practica && !(await reglas(res))) return;
+      if (!(await vigente(full))) return;
       dejarDeMirar(); resolve(crearSesion(full, course, res));
     });
   });
 
+  /* Justo antes de jugar: el docente pudo cerrar el juego o cambiar el tema mientras se leían las reglas */
+  async function vigente(full) {
+    if (TEST || TAREA) return true;
+    try {
+      /* Enlace de una partida anterior: si hay una sala abierta con otro tema, se pasa a ese tema */
+      if (JUEGO.sala) { const v = await Store.getSala().catch(() => null), c = selectedCourse(); if (v && v.id && (v.estado === 'espera' || v.estado === 'jugando') && (!v.curso || v.curso === c) && v.ada && v.ada !== EXAM.code && Math.abs(ahora() - Number(v.latido || 0)) < 600000) { try { sessionStorage.setItem(NOMBRE, full); } catch (err) {} const u = new URL(location.href); u.searchParams.set('ada', v.ada); location.replace(u.href); return false; } }
+      const [e, tema] = await Promise.all([Store.getEstado(), PARAMS.get('ada') ? '' : Store.getActive()]);
+      if (e && !Store.estaActivo(e)) { esperarActivo(full); return false; }
+      if (tema && tema !== EXAM.code) { try { sessionStorage.setItem(NOMBRE, full); } catch (err) {} location.reload(); return false; }
+    } catch (err) {}   /* sin red: se juega igual, como siempre */
+    return true;
+  }
   function reglas(res) {
     const hechas = res.rec ? res.rec.answered.length : 0, segundo = res.intento === 2;
     return new Promise(ok => {
@@ -352,17 +365,18 @@ export async function iniciarEvaluacion(opts = {}) {
     const save = urgente => { rec.act = new Date().toISOString(); local(); if (sync) sync.marcar(urgente === true); };
     saveNow = save; save(true);
     const preguntas = rec.plan.map((_, i) => L.questionView(EXAM.questions, rec.plan, i));
-    let alCerrarse = null;
+    let alCerrarse = null, enSala = false;
     /* Candado de clase: al acabarse los 45 minutos, o si el docente desactiva el juego, se detiene la partida */
     const plazo = async () => { const t = await Store.getTarea(TAREA.id); if (t) Object.assign(TAREA, t); return { activo: !!t, hasta: t ? T.plazoDe(t, key) : null }; };
-    if (!TEST) vigilar({ leer: TAREA ? plazo : Store.getEstado, avisar: t => { if (!done) toast(t, 6000); }, alCerrar: () => {
-      detenida = true;
+    if (!TEST) vigilar({ leer: TAREA ? plazo : Store.getEstado, avisar: t => { if (!done) toast(t, 6000); }, alCerrar: () => { if (enSala) setTimeout(detener, 6000); else detener(); } });
+    function detener() {
+      if (detenida) return; detenida = true;
       if (alCerrarse) { alCerrarse(); if (!done && !terminando) save(true); return; }
       if (done || terminando) return;
       save(true); setTimeout(() => location.reload(), 1500);
-    } });
+    }
     return {
-      alCerrarse(f) { alCerrarse = f; },
+      alCerrarse(f) { alCerrarse = f; }, set enSala(v) { enSala = v; },
       /* Sala cerrada a media partida: la nota que registre el docente aparece sola en el aviso */
       async esperarNota() {
         detenida = true; const aviso = () => document.querySelector('.sala-cerrada p'); if (PRACTICA && aviso()) { aviso().textContent = 'Tu docente terminó la partida adicional. Tu nota de este tema ya estaba guardada y no cambia.'; return; }

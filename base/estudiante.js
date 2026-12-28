@@ -29,7 +29,7 @@ import { textosRetro, descargarPDF } from './retro.js';
 import { vigilar, ahora } from './candado.js';
 import * as Salidas from './salidas.js';
 import { cuidarSala } from './olvido.js';
-import { venia } from './sala.js';
+import { venia, podioPendiente } from './sala.js';
 import * as T from './tareas.js';
 
 const $ = id => document.getElementById(id);
@@ -146,6 +146,8 @@ export async function iniciarEvaluacion(opts = {}) {
   const msg = (html, warn) => { $('ev-msg').innerHTML = html; $('ev-msg').className = 'ev-msg show ' + (warn ? 'warn' : 'err'); };
   /* Tarea para la casa: manda su plazo, no el candado de clase, y se entra con el nombre y el código personal (tareas.js) */
   const TAREA = EXAM.tarea || null;
+  /* Terminó, recargó o volvió al inicio antes que los demás: el podio de su sala le sale aquí, a la misma hora que a todos */
+  if (JUEGO.sala && !TAREA) import('./podio.js').then(({ crearPodio }) => podioPendiente((js, yo, r) => crearPodio({ alumno: true }).pintar(js, { ada: r.ada, curso: r.curso, mio: yo, salir: 'CONTINUAR', yo: yo && js.length > 1 ? 'Quedaste ' + yo.pos + '.º de ' + js.length : '' }))).catch(() => {});
   if (TAREA) {
     T.estilos(); $('ev-start').insertAdjacentHTML('beforebegin', '<p class="tar-plazo" id="ev-plazo"></p>' + (TAREA.codigo && !TEST ? T.CAMPO_CODIGO : ''));
     if ($('tarCodigo')) $('tarCodigo').addEventListener('keydown', e => { if (e.key === 'Enter' && !$('ev-start').disabled) $('ev-start').click(); });

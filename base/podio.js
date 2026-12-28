@@ -22,6 +22,8 @@ const dato = j => j.llegada > 0 && !(JUEGO.sala && JUEGO.sala.orden === 'puntos'
 const ACOMPANA = 'Personaje del juego';
 const completar = js => { const t = js.slice(0, 3); for (const p of (CFG().figuras || [])) if (t.length < 3 && !t.some(j => quien(j) === p)) t.push({ id: 'npc-' + p, npc: true, personaje: p, nombre: (CFG().nombres || {})[p] || 'Invitado', pos: t.length + 1 }); return t; };
 
+addEventListener('sala-podio', e => { ['escena', 'copa', ...completar(e.detail).map(quien)].forEach(n => cargar(n).catch(() => {})); });   /* viene un podio: se cargan las imágenes antes de la hora */
+
 export function crearPodio({ alumno = false, alSalir } = {}) {
   let capa = null, boton = null, firma = '', relojes = [], confeti = null, voz = null, callado = alumno, pidiendo = false, mio = null, saliendo = false;
   const luego = (f, ms) => relojes.push(setTimeout(f, ms));
@@ -96,7 +98,7 @@ export function podioEnJuego({ sala, ada = '', curso = '', jugando = () => false
   /* Las teclas son para el podio: que un 1 o un espacio no respondan la pregunta de abajo. Alt + Shift + D sigue siendo del docente */
   addEventListener('keydown', e => { if (p && p.abierto && !(e.altKey && e.shiftKey)) e.stopImmediatePropagation(); }, true);
   sala.alPodio(async (js, yo) => {
-    for (let k = 0; k < 40 && ocupado(); k++) await dormir(250);
+    for (let k = 0; k < 40 && jugando() && ocupado(); k++) await dormir(250);
     const corre = jugando();
     p = crearPodio({ alumno: true, alSalir() { if (vel) vel.descontar(desde); alCerrar(); } });
     p.pintar(js, { ada, curso, mio: yo, salir: corre ? 'SEGUIR JUGANDO' : 'CONTINUAR', yo: yo && js.length > 1 ? 'Quedaste ' + yo.pos + '.º de ' + js.length : '' });

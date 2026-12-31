@@ -200,3 +200,7 @@ export const deletePeriod = key => fb('nominas/' + fbKey(key), 'DELETE');
 /* ══════════ Clave del panel (compartida: solo su huella SHA-256) ══════════ */
 export async function getTeacherHash() { return str(await fbRetry('docente/claveHash')); }
 export const saveTeacherHash = h => fb('docente/claveHash', 'PUT', h);
+/* TODOS: una imagen chica por jugador (en-vivo-todos.js) */
+export const saveVistas = (jid, txt) => fb(G + 'sala/vistas/' + jid, 'PUT', txt, MUDO);
+export const borrarVistas = () => fb(G + 'sala/vistas', 'DELETE');
+export function oirVistas(f) { const e = new EventSource(FIREBASE_DB_URL.replace(/\/+$/, '') + '/' + FIREBASE_ROOT + '/' + G + 'sala/vistas.json'); e.addEventListener('put', m => { try { const d = JSON.parse(m.data), k = d.path.split('/').filter(Boolean); if (k.length === 1) f(k[0], d.data); else if (!k.length && d.data) for (const j in d.data) f(j, d.data[j]); } catch (err) {} }); return () => e.close(); }

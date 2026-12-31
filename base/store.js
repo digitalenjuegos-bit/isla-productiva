@@ -111,6 +111,10 @@ export async function reservarArena(ruta, txt) {
   if (r.status === 412) return false; if (!r.ok) throw new Error('reserva ' + r.status); return true;
 }
 export const soltarArena = ruta => fb(G + 'sala/arena/' + ruta, 'DELETE');
+/* Pantalla en vivo: imagen del estudiante que el docente está mirando (en-vivo.js) */
+export const saveVista = txt => fb(G + 'sala/vista', 'PUT', txt, MUDO);
+export const borrarVista = () => fb(G + 'sala/vista', 'DELETE');
+export function oirVista(f) { const e = new EventSource(FIREBASE_DB_URL.replace(/\/+$/, '') + '/' + FIREBASE_ROOT + '/' + G + 'sala/vista.json'); e.addEventListener('put', m => { try { const d = JSON.parse(m.data); if (d && typeof d.data === 'string') f(d.data); } catch (err) {} }); return () => e.close(); }
 export function oirArena(ruta, f) {   /* f(camino, dato) en cada cambio; devuelve cómo dejar de oír. Se reconecta sola */
   const e = new EventSource(FIREBASE_DB_URL.replace(/\/+$/, '') + '/' + FIREBASE_ROOT + '/' + G + 'sala/arena/' + ruta + '.json');
   for (const k of ['put', 'patch']) e.addEventListener(k, m => { try { const d = JSON.parse(m.data); if (d) f(d.path, d.data); } catch (err) {} });

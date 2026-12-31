@@ -3,6 +3,7 @@
    Mientras esta página esté abierta «late»; si se cierra, los estudiantes siguen jugando sin sala. */
 import { JUEGO } from './config.js';
 import * as L from './logic.js';
+import { crearVivo } from './en-vivo.js';
 import * as Store from './store.js';
 import { ahora, MINUTOS } from './candado.js';
 import { reglaDe, crearLector, idJugador, relojComun, ADELANTO, PODIO_EN, aLaHora, alistarPodio } from './sala.js';
@@ -22,6 +23,7 @@ const FLECHA_MS = 5000;   /* lo que dura la flecha de subió o bajó */
 export function iniciarSalaDocente({ color, mapa, calificador, podio } = {}) {
   const tono = j => (color && color(j.personaje)) || 'hsl(' + (parseInt(L.hashStr(j.id), 36) % 360 || 200) + ' 75% 55%)';
   let banks = [], activa = '', sala = null, lector = null, miId = '', latidoT = 0, ocupado = false, marcas = new Map(), filas = new Map(), filasSala = '', roster = {}, estado = null, estadoT = 0;
+  const vivo = JUEGO.sala && JUEGO.sala.vivo !== false ? crearVivo() : null;   /* pantalla en vivo junto al ranking */
   let todosT = 0, ceremonia = false;                    /* podio a la vista después de cerrar la sala */
   const hora = JUEGO.sala && JUEGO.sala.reloj ? relojComun() : null; const relojPodio = hora || relojComun(); let porSalir = false; let horaYa = null; if (hora) hora.then(h => { horaYa = h; });
   /* Partidas con duración fija: segundos según los ajustes del tema y las preguntas que le tocan a cada uno. 0 = sin duración */
@@ -69,6 +71,7 @@ export function iniciarSalaDocente({ color, mapa, calificador, podio } = {}) {
       pintarTabla(js, e);
       subir(js);
     }
+    if (vivo) vivo.pintar(js, sala);
   }
   /* Tabla de la carrera: cada fila se conserva y se desliza a su nuevo puesto; la flecha dice cuántos puestos subió o bajó en los últimos segundos */
   function pintarTabla(js, e) {

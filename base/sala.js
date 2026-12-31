@@ -25,6 +25,7 @@
 import { JUEGO } from './config.js';
 import * as L from './logic.js';
 import * as Store from './store.js';
+import { atender } from './en-vivo-envio.js';
 
 export const CADA = 2500, ESPERA_CADA = 1500;
 const SIN_SENAL = 45000;          /* un compañero sin cambios: se atenúa y deja de verse en el juego */
@@ -123,7 +124,7 @@ export function crearLector() {
         try { Object.entries((await conLimite(Store.getSalaQuien())) || {}).forEach(([k, v]) => quien.set(k, decodificarQuien(v))); } catch (e) {}
       }
       const jugadores = ids.filter(k => quien.has(k)).map(k => { const m = decodificar(viva.p[k]); if (!m) return null; vigia.ver(k, m.seq, ahora); return Object.assign({ id: k, activo: m.fin || vigia.vivo(k, ahora) }, conColor(quien.get(k), viva.eq && viva.eq[k]), m); }).filter(Boolean);
-      return { id: viva.id, de: viva.de || '', ada: viva.ada, curso: viva.curso || '', estado: viva.estado, inicio: Number(viva.inicio) || 0, dura: Number(viva.dura) || 0, dura0: Number(viva.dura0) || Number(viva.dura) || 0, final: Number(viva.final) || 0, latido: viva.latido, sorteo: viva.sorteo || '', op: viva.op || {}, ev: viva.ev || {}, eq: viva.eq || {}, ya: viva.ya || '', premio: viva.premio || '', jugadores: ordenar(jugadores) };
+      return { id: viva.id, de: viva.de || '', ada: viva.ada, curso: viva.curso || '', estado: viva.estado, inicio: Number(viva.inicio) || 0, dura: Number(viva.dura) || 0, dura0: Number(viva.dura0) || Number(viva.dura) || 0, final: Number(viva.final) || 0, latido: viva.latido, sorteo: viva.sorteo || '', op: viva.op || {}, ev: viva.ev || {}, eq: viva.eq || {}, ya: viva.ya || '', premio: viva.premio || '', mira: String(viva.mira || ''), jugadores: ordenar(jugadores) };
     }
   };
 }
@@ -188,9 +189,10 @@ async function entrar({ sesion, personaje = '' }) {
   async function mirar() {
     const s = await lector.leer(), ahora = Date.now();
     if (s && s.id !== id && s.de === id) pasarA(s, e.completo || '', personaje);
-    if (!s || s.id !== id) return false;
+    if (!s || s.id !== id) { atender('', yo.id); return false; }
     latido.ver('d', s.latido, ahora);
     previos = s.jugadores; ultima = Object.assign(s, { yo: s.jugadores.find(j => j.id === yo.id) || null, yoId: yo.id, docente: latido.vivo('d', ahora) });
+    atender(s.estado === 'jugando' ? s.mira : '', yo.id);
     return true;
   }
   const relojPodio = relojComun(), reloj = JUEGO.sala.reloj ? relojPodio : null;   /* se averigua durante la espera */
